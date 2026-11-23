@@ -33,9 +33,18 @@
       if (!AC) return null;
       ctx = new AC();
 
+      // ضاغط ومحدد للصوت لرفع وضوح الجرس على سماعة الموبايل بدون تشويش
+      compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-12, ctx.currentTime);
+      compressor.knee.setValueAtTime(10, ctx.currentTime);
+      compressor.ratio.setValueAtTime(6, ctx.currentTime);
+      compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+      compressor.release.setValueAtTime(0.2, ctx.currentTime);
+
       masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(0.65, ctx.currentTime);
-      masterGain.connect(ctx.destination);
+      masterGain.gain.setValueAtTime(1.85, ctx.currentTime);
+      masterGain.connect(compressor);
+      compressor.connect(ctx.destination);
     }
     if (ctx.state === "suspended") {
       ctx.resume().catch(() => {});
@@ -60,17 +69,29 @@
     osc.type = "sine";
     osc.frequency.setValueAtTime(freq, startAt);
 
+    // طبقة دافية خفيفة تخلي الصوت مسموع على سماعات الموبايل الصغيرة
+    const bodyOsc = c.createOscillator();
+    bodyOsc.type = "triangle";
+    bodyOsc.frequency.setValueAtTime(freq, startAt);
+    const bodyGain = c.createGain();
+    bodyGain.gain.setValueAtTime(0.3, startAt);
+
     osc.connect(gain);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(gain);
+
     osc.start(startAt);
+    bodyOsc.start(startAt);
     osc.stop(startAt + duration + 0.05);
+    bodyOsc.stop(startAt + duration + 0.05);
   }
 
   // رنة هادئة وراقية: نغمة ثلاثية دافية مع اهتزاز
   function playPagerChime() {
-    // تشغيل الاهتزاز بقوة على الموبايل
+    // تشغيل الاهتزاز بقوة ومدة أطول على الموبايل
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       try {
-        navigator.vibrate([500, 150, 500, 150, 800]);
+        navigator.vibrate([700, 120, 700, 120, 1000]);
       } catch (e) {}
     }
 
