@@ -461,22 +461,6 @@ body.is-ready .brand .sub {
   font-size: 13px;
   margin-top: 2px;
 }
-/* وميض رفيع على حواف الشاشة فقط عند الجاهزية كحل احتياطي لو الموبايل صامت */
-body.is-ready:not(.is-silenced)::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 50;
-  box-shadow: inset 0 0 0 2.5px rgba(242, 213, 126, 0.85), inset 0 0 12px rgba(212, 175, 55, 0.28);
-  animation: readyBeacon 1.4s ease-in-out infinite;
-}
-
-@keyframes readyBeacon {
-  0%, 100% { opacity: 0.25; }
-  50% { opacity: 0.95; }
-}
-
 .ready-title {
   font-size: clamp(2.0rem, 8.5vw, 2.7rem);
   font-weight: 900;
