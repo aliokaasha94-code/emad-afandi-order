@@ -286,8 +286,10 @@
     if (!keys.length) {
       ordersEl.innerHTML =
         '<div class="card" style="grid-column:1/-1; text-align:center; padding:42px 20px;">' +
-        '<p class="hint" style="font-size:16px; margin:0;">مفيش طلبات حالياً.. أول ما عميل يمسح الكود هيظهر رقمه هنا تلقائياً</p>' +
+        '<div style="font-size:30px; color:var(--gold); margin-bottom:10px; opacity:0.85;"><span data-ic="coffee"></span></div>' +
+        '<p class="hint" style="font-size:16px; margin:0;">في انتظار الطلبات...</p>' +
         '</div>';
+      if (window.EmadIcons) window.EmadIcons.hydrate(ordersEl);
       return;
     }
 
