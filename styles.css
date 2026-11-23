@@ -107,14 +107,10 @@ body::after {
 }
 
 .brand-logo {
-  width: 106px;
-  height: 106px;
-  padding: 10px;
-  background: #000;
+  width: 150px;
+  height: auto;
   object-fit: contain;
-  border-radius: 50%;
-  border: 2px solid rgba(212, 175, 55, 0.7);
-  box-shadow: 0 8px 32px rgba(212, 175, 55, 0.22);
+  filter: drop-shadow(0 10px 26px rgba(212, 175, 55, 0.25));
   animation: floaty 5s ease-in-out infinite;
 }
 
@@ -453,9 +449,8 @@ body.is-ready .wrap {
 }
 
 body.is-ready .brand-logo {
-  width: 78px;
-  height: 78px;
-  padding: 7px;
+  width: 112px;
+  height: auto;
 }
 body.is-ready .brand .sub {
   font-size: 13px;
