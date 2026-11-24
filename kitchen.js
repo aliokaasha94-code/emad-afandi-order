@@ -193,13 +193,28 @@
     await refresh();
   }
 
-  async function setStatus(order, status, recall) {
+  function getCallCounts() {
+    try { return JSON.parse(localStorage.getItem("emad_call_counts_v1") || "{}"); } catch { return {}; }
+  }
+  function saveCallCounts(map) {
+    try { localStorage.setItem("emad_call_counts_v1", JSON.stringify(map)); } catch {}
+  }
+
+  async function setStatus(order, status, recall, finalStatus) {
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
 
     if (recall || status === "ready") {
       notifiedOnWay.delete(order);
     }
+
+    const counts = getCallCounts();
+    if (status === "ready") {
+      counts[order] = recall ? (counts[order] || 1) + 1 : 1;
+    } else if (status === "done") {
+      delete counts[order];
+    }
+    saveCallCounts(counts);
 
     // 1. تحديث Supabase السحابي للأوردرات الحية
     if (useSupabase() && sb) {
@@ -218,12 +233,12 @@
       }
     }
 
-    // 2. تسجيل وقت الجاهزية/التسليم في Cloudflare D1 للداش بورد والتقارير اليومية
-    if (CFG.STATS_API_URL && !recall && (status === "ready" || status === "done")) {
+    // 2. تسجيل وقت الجاهزية / إعادة النداء / التسليم أو لم يستلم في Cloudflare D1
+    if (CFG.STATS_API_URL && (status === "ready" || status === "done")) {
       const endpoint = status === "ready" ? "/log/ready" : "/log/done";
       const bodyPayload = status === "ready"
-        ? { order_number: order, ready_at: nowIso }
-        : { order_number: order, done_at: nowIso };
+        ? { order_number: order, ready_at: nowIso, recall: !!recall }
+        : { order_number: order, done_at: nowIso, final_status: finalStatus || "done" };
       fetch(CFG.STATS_API_URL + endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -296,7 +311,8 @@
   /* ---------- رسم الواجهة (Render Board) ---------- */
   function render() {
     const keys = Object.keys(cache).sort((a, b) => cache[a].createdAt - cache[b].createdAt);
-    const sig = keys.map((k) => k + ":" + cache[k].status + ":" + cache[k].on_way + ":" + (cache[k].name || "")).join("|");
+    const counts = getCallCounts();
+    const sig = keys.map((k) => k + ":" + cache[k].status + ":" + cache[k].on_way + ":" + (cache[k].name || "") + ":" + (counts[k] || 0)).join("|");
     if (sig === lastSig) return;
     lastSig = sig;
 
@@ -317,6 +333,8 @@
       const o = cache[order];
       const isReady = o.status === "ready";
       const isOnWay = Boolean(o.on_way);
+      const callCount = isReady ? (counts[order] || 1) : 0;
+      const isNoShowReady = isReady && callCount >= 5;
 
       // صامت تماماً بدون أي صوت على شاشة الكاشير حتى لا يقطع ساوند سيستم الكافيه
       if (isOnWay && !notifiedOnWay.has(order)) {
@@ -326,6 +344,12 @@
       const card = document.createElement("div");
       card.className = "order-card" + (isReady ? " is-ready" : "");
       card.dataset.order = order;
+
+      const primaryBtn = !isReady
+        ? '<button class="btn btn-gold" data-a="ready"><span data-ic="bell"></span>جاهز للاستلام</button>'
+        : isNoShowReady
+          ? '<button class="btn btn-red" data-a="noshow" style="background:rgba(229,72,77,0.22);color:#fca5a5;border:1px solid rgba(229,72,77,0.55);"><span data-ic="close"></span>لم يستلم</button>'
+          : '<button class="btn btn-gold" data-a="recall"><span data-ic="refresh"></span>إعادة النداء (' + callCount + '/5)</button>';
 
       card.innerHTML =
         '<div style="display:inline-block; padding:4px 12px; border-radius:99px; font-size:12px; font-weight:800; margin-bottom:8px; ' +
@@ -340,14 +364,13 @@
           ? '<div class="on-way-alert"><span data-ic="walk"></span>العميل في الطريق للاستلام الآن!</div>'
           : '') +
         '<div class="row">' +
-        (isReady
-          ? '<button class="btn btn-gold" data-a="recall"><span data-ic="refresh"></span>إعادة النداء</button>'
-          : '<button class="btn btn-gold" data-a="ready"><span data-ic="bell"></span>جاهز للاستلام</button>') +
+        primaryBtn +
         '<button class="btn btn-red" data-a="done"><span data-ic="check"></span>تم التسليم</button>' +
         "</div>";
 
       card.querySelector('[data-a="ready"]')?.addEventListener("click", () => setStatus(order, "ready"));
       card.querySelector('[data-a="recall"]')?.addEventListener("click", () => setStatus(order, "ready", true));
+      card.querySelector('[data-a="noshow"]')?.addEventListener("click", () => setStatus(order, "done", false, "no_show"));
       card.querySelector('[data-a="done"]').addEventListener("click", () => setStatus(order, "done"));
 
       ordersEl.appendChild(card);

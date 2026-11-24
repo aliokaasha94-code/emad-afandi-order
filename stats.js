@@ -154,7 +154,15 @@
           if (sec <= 180) durCls = "dur-fast";
           else if (sec > 300) durCls = "dur-slow";
         }
-        const stLabel = r.status === "done" ? "تم التسليم" : r.status === "ready" ? "جاهز" : "قيد التحضير";
+        let stHtml = "قيد التحضير";
+        const calls = r.call_count || 0;
+        if (r.status === "no_show") {
+          stHtml = '<span class="dur-pill dur-slow">لم يستلم (' + (calls || 5) + '×)</span>';
+        } else if (r.status === "done") {
+          stHtml = calls > 1 ? "تم التسليم (" + calls + "×)" : "تم التسليم";
+        } else if (r.status === "ready") {
+          stHtml = "جاهز (" + (calls || 1) + "×)";
+        }
         return (
           "<tr>" +
           '<td style="font-weight:900;color:var(--gold-bright);direction:ltr;">#' + esc(r.order_number) + "</td>" +
@@ -162,7 +170,7 @@
           "<td>" + fmtTime(r.created_at) + "</td>" +
           "<td>" + fmtTime(r.ready_at) + "</td>" +
           '<td><span class="dur-pill ' + durCls + '">' + fmtDur(sec) + "</span></td>" +
-          "<td>" + stLabel + "</td>" +
+          "<td>" + stHtml + "</td>" +
           "</tr>"
         );
       })
@@ -171,7 +179,7 @@
 
   function exportCsv() {
     if (!currentRows.length) return;
-    const header = ["OrderNumber", "CustomerName", "CreatedAt", "ReadyAt", "DoneAt", "PrepSeconds", "Status"];
+    const header = ["OrderNumber", "CustomerName", "CreatedAt", "ReadyAt", "DoneAt", "PrepSeconds", "CallCount", "Status"];
     const lines = [header.join(",")];
     currentRows.forEach((r) => {
       const vals = [
@@ -181,6 +189,7 @@
         r.ready_at || "",
         r.done_at || "",
         r.prep_seconds ?? "",
+        r.call_count ?? 0,
         r.status || ""
       ];
       lines.push(vals.join(","));

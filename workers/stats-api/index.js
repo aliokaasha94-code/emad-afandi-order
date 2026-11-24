@@ -37,13 +37,15 @@ async function sendDailyTelegram(env, fromIso, toIso, label) {
   const min = preps.length ? Math.min(...preps) : null;
   const max = preps.length ? Math.max(...preps) : null;
   const slow = preps.filter((s) => s > 300).length;
+  const noShows = rows.filter((r) => r.status === "no_show").length;
 
   const text =
     `☕ *تقرير طلبات عماد أفندي (${label})*\n\n` +
     `• إجمالي الطلبات: *${total}*\n` +
     `• متوسط وقت التحضير: *${fmtDur(avg)}*\n` +
     `• أسرع / أبطأ طلب: *${min !== null ? fmtDur(min) + " / " + fmtDur(max) : "–"}*\n` +
-    `• طلبات تأخرت (+5 د): *${slow}*\n\n` +
+    `• طلبات تأخرت (+5 د): *${slow}*\n` +
+    `• طلبات لم تستلم: *${noShows}*\n\n` +
     `📊 الداش بورد: https://emad-afandi-order.pages.dev/stats`;
 
   const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -125,9 +127,15 @@ export default {
         if (row && row.status !== "ready") {
           const prepSec = Math.max(0, Math.round((new Date(nowIso).getTime() - new Date(row.created_at).getTime()) / 1000));
           await env.DB.prepare(
-            "UPDATE order_logs SET status = 'ready', ready_at = ?, prep_seconds = ? WHERE id = ?"
+            "UPDATE order_logs SET status = 'ready', ready_at = ?, prep_seconds = ?, call_count = 1 WHERE id = ?"
           )
             .bind(nowIso, prepSec, row.id)
+            .run();
+        } else if (row && row.status === "ready") {
+          await env.DB.prepare(
+            "UPDATE order_logs SET call_count = COALESCE(call_count, 1) + 1 WHERE id = ?"
+          )
+            .bind(row.id)
             .run();
         }
         return json({ ok: true });
@@ -138,6 +146,7 @@ export default {
         const orderNumber = String(body.order_number || "").trim();
         if (!orderNumber) return json({ ok: false }, 400);
         const nowIso = body.done_at || new Date().toISOString();
+        const finalStatus = body.final_status === "no_show" ? "no_show" : "done";
 
         let row = null;
         if (body.log_uuid) {
@@ -145,7 +154,7 @@ export default {
         }
         if (!row) {
           row = await env.DB.prepare(
-            "SELECT * FROM order_logs WHERE order_number = ? AND status != 'done' ORDER BY created_at DESC LIMIT 1"
+            "SELECT * FROM order_logs WHERE order_number = ? AND status NOT IN ('done', 'no_show') ORDER BY created_at DESC LIMIT 1"
           )
             .bind(orderNumber)
             .first();
@@ -158,13 +167,13 @@ export default {
           let pickupSec = row.pickup_seconds;
           if (prepSec === null || prepSec === undefined) {
             prepSec = Math.max(0, Math.round((nowMs - new Date(row.created_at).getTime()) / 1000));
-          } else if (row.ready_at) {
+          } else if (row.ready_at && finalStatus === "done") {
             pickupSec = Math.max(0, Math.round((nowMs - new Date(row.ready_at).getTime()) / 1000));
           }
           await env.DB.prepare(
-            "UPDATE order_logs SET status = 'done', ready_at = ?, done_at = ?, prep_seconds = ?, pickup_seconds = ? WHERE id = ?"
+            "UPDATE order_logs SET status = ?, ready_at = ?, done_at = ?, prep_seconds = ?, pickup_seconds = ? WHERE id = ?"
           )
-            .bind(readyAt, nowIso, prepSec, pickupSec ?? null, row.id)
+            .bind(finalStatus, readyAt, nowIso, prepSec, pickupSec ?? null, row.id)
             .run();
         }
         return json({ ok: true });

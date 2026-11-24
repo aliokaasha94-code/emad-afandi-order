@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS order_logs (
   ready_at TEXT,
   done_at TEXT,
   prep_seconds INTEGER,
-  pickup_seconds INTEGER
+  pickup_seconds INTEGER,
+  call_count INTEGER DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_logs_created_at ON order_logs (created_at DESC);
