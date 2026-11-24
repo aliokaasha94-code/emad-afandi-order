@@ -112,15 +112,6 @@
 
       currentRows = json.rows || [];
       renderStats(currentRows);
-
-      const tgBox = $("telegramNotice");
-      const tgMsg = $("telegramMsg");
-      if (tgBox && tgMsg) {
-        tgBox.hidden = false;
-        tgMsg.textContent = json.telegramConfigured
-          ? "✓ التقرير اليومي التلقائي على تيليجرام مفعّل (الساعة 2:00 صباحاً بتوقيت القاهرة)"
-          : "ℹ️ قاعدة بيانات Cloudflare D1 شغالة تمام. ابعت التوكن والـ Chat ID لربط تقرير تيليجرام اليومي.";
-      }
     } catch (e) {
       $("logsBody").innerHTML = '<tr><td colspan="6" style="text-align:center;color:#fca5a5;padding:24px;">تعذر تحميل البيانات من Cloudflare D1</td></tr>';
     }
