@@ -77,14 +77,19 @@
       }
     }
 
-    // 2. تسجيل دائم في قاعدة بيانات Cloudflare D1 للتقارير اليومية
+    // 2. تسجيل دائم في قاعدة بيانات Cloudflare D1 للتقارير اليومية (مع مهلة قصوى 1.5 ثانية)
     if (CFG.STATS_API_URL) {
-      fetch(CFG.STATS_API_URL + "/log/create", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ order_number: num, created_at: nowIso }),
-        keepalive: true
-      }).catch(() => {});
+      try {
+        await Promise.race([
+          fetch(CFG.STATS_API_URL + "/log/create", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ order_number: num, created_at: nowIso }),
+            keepalive: true
+          }),
+          new Promise((resolve) => setTimeout(resolve, 1500))
+        ]);
+      } catch (e) {}
     }
 
     // 2. حفظ محلي واحتياطي فوري
