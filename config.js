@@ -7,9 +7,9 @@ window.EMAD_CONFIG = {
   SUPABASE_URL: "https://cuppprqsttafhzulnyyq.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cHBwcnFzdHRhZmh6dWxueXlxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MDA5MjQsImV4cCI6MjA5NTA3NjkyNH0.pcoLbQwqmwYUyu1qmy0PFZHJZddKk1zQQD3KoTsBHIY",
 
-  TABLE: "orders",          // اسم الجدول في Supabase
-  LOGS_TABLE: "order_logs", // جدول سجل وتتبع الطلبات اليومي
+  TABLE: "orders",          // اسم الجدول في Supabase (الأوردرات الحية اللحظية)
   CHANNEL: "order-status",  // اسم قناة الـ Realtime
+  STATS_API_URL: "https://emad-stats-api.ali-okaasha94.workers.dev", // باك إند Cloudflare D1 للتقارير
   STATS_PIN: "2026",        // كود دخول صفحة تقارير المدير (/stats)
 
   // --- أرقام التذاكر العشوائية (وضع الـ scan) ---

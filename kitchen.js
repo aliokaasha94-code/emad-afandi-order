@@ -201,9 +201,7 @@
       notifiedOnWay.delete(order);
     }
 
-    const prev = cache[order] || {};
-
-    // 1. تحديث Supabase السحابي + تحديث سجل الأداء اليومي (order_logs)
+    // 1. تحديث Supabase السحابي للأوردرات الحية
     if (useSupabase() && sb) {
       try {
         const updatePayload = {
@@ -214,36 +212,24 @@
           updatePayload.on_way = false;
         }
         await sb.from(CFG.TABLE).update(updatePayload).eq("order_number", order);
-
-        if (CFG.LOGS_TABLE && !recall) {
-          try {
-            const logUpdate = { status };
-            if (status === "ready" && prev.status !== "ready") {
-              logUpdate.ready_at = nowIso;
-              if (prev.createdAt) {
-                logUpdate.prep_seconds = Math.max(0, Math.round((nowMs - prev.createdAt) / 1000));
-              }
-            } else if (status === "done") {
-              logUpdate.done_at = nowIso;
-              if (prev.status === "ready" && prev.updatedAt) {
-                logUpdate.pickup_seconds = Math.max(0, Math.round((nowMs - prev.updatedAt) / 1000));
-              } else if (prev.status !== "ready" && prev.createdAt) {
-                logUpdate.ready_at = nowIso;
-                logUpdate.prep_seconds = Math.max(0, Math.round((nowMs - prev.createdAt) / 1000));
-              }
-            }
-            if (prev.log_id) {
-              await sb.from(CFG.LOGS_TABLE).update(logUpdate).eq("id", prev.log_id);
-            } else {
-              await sb.from(CFG.LOGS_TABLE).update(logUpdate).eq("order_number", order).neq("status", "done");
-            }
-          } catch (logErr) {}
-        }
-
         await refresh();
       } catch (e) {
         console.warn("Supabase update error:", e);
       }
+    }
+
+    // 2. تسجيل وقت الجاهزية/التسليم في Cloudflare D1 للداش بورد والتقارير اليومية
+    if (CFG.STATS_API_URL && !recall && (status === "ready" || status === "done")) {
+      const endpoint = status === "ready" ? "/log/ready" : "/log/done";
+      const bodyPayload = status === "ready"
+        ? { order_number: order, ready_at: nowIso }
+        : { order_number: order, done_at: nowIso };
+      fetch(CFG.STATS_API_URL + endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+        keepalive: true
+      }).catch(() => {});
     }
 
     // 2. تحديث التخزين المحلي وإرسال البث اللحظي دائماً (يعمل فوراً بين التابات والشاشات)

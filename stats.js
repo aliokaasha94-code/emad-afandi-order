@@ -1,5 +1,5 @@
 /* ============================================================
-   المنادي الذكي - عماد أفندي | stats.js (تقارير وتتبع الأداء اليومي)
+   المنادي الذكي - عماد أفندي | stats.js (تقارير Cloudflare D1 اليومية)
    ============================================================ */
 (function () {
   "use strict";
@@ -7,27 +7,9 @@
   const CFG = window.EMAD_CONFIG || {};
   const $ = (id) => document.getElementById(id);
 
-  const MIGRATION_SQL = `create table if not exists public.order_logs (
-  id uuid primary key default gen_random_uuid(),
-  order_number text not null,
-  customer_name text default '',
-  status text not null default 'preparing',
-  created_at timestamptz not null default now(),
-  ready_at timestamptz,
-  done_at timestamptz,
-  prep_seconds integer,
-  pickup_seconds integer
-);
-create index if not exists idx_order_logs_created_at on public.order_logs (created_at desc);
-alter table public.orders add column if not exists log_id uuid;
-alter table public.order_logs enable row level security;
-create policy "public select order_logs" on public.order_logs for select using (true);
-create policy "public insert order_logs" on public.order_logs for insert with check (true);
-create policy "public update order_logs" on public.order_logs for update using (true) with check (true);`;
-
-  let sb = null;
   let currentRange = "today";
   let currentRows = [];
+  let enteredPin = "";
 
   /* ---------- بوابة PIN ---------- */
   const inputs = [$("p0"), $("p1"), $("p2"), $("p3")];
@@ -42,12 +24,13 @@ create policy "public update order_logs" on public.order_logs for update using (
     });
   });
 
-  function unlock() {
+  function unlock(pin) {
+    enteredPin = pin;
     $("pinCard").hidden = true;
     const sbBox = $("statsBox");
     sbBox.hidden = false;
     sbBox.style.display = "flex";
-    try { sessionStorage.setItem("emad_stats_ok", "1"); } catch {}
+    try { sessionStorage.setItem("emad_stats_pin", pin); } catch {}
     boot();
   }
 
@@ -55,7 +38,7 @@ create policy "public update order_logs" on public.order_logs for update using (
     const pin = inputs.map((x) => x.value).join("");
     if (pin === (CFG.STATS_PIN || "2026")) {
       $("pinErr").textContent = "";
-      unlock();
+      unlock(pin);
     } else {
       $("pinErr").textContent = "PIN غير صحيح";
       inputs.forEach((x) => (x.value = ""));
@@ -64,7 +47,8 @@ create policy "public update order_logs" on public.order_logs for update using (
   });
 
   try {
-    if (sessionStorage.getItem("emad_stats_ok") === "1") unlock();
+    const saved = sessionStorage.getItem("emad_stats_pin");
+    if (saved && saved === (CFG.STATS_PIN || "2026")) unlock(saved);
     else inputs[0].focus();
   } catch {
     inputs[0].focus();
@@ -115,28 +99,31 @@ create policy "public update order_logs" on public.order_logs for update using (
   }
 
   async function loadLogs() {
-    if (!sb) return;
+    if (!CFG.STATS_API_URL) return;
     const { from, to } = getBounds(currentRange, $("customDate").value);
-    const logsTable = CFG.LOGS_TABLE || "order_logs";
 
-    const { data, error } = await sb
-      .from(logsTable)
-      .select("*")
-      .gte("created_at", from)
-      .lt("created_at", to)
-      .order("created_at", { ascending: false })
-      .limit(500);
+    try {
+      const url = CFG.STATS_API_URL + "/stats?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to);
+      const res = await fetch(url, {
+        headers: { "x-stats-pin": enteredPin || CFG.STATS_PIN || "2026" },
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || "API error");
 
-    if (error) {
-      $("setupNotice").hidden = false;
-      $("sqlText").textContent = MIGRATION_SQL;
-      $("logsBody").innerHTML = '<tr><td colspan="6" style="text-align:center;color:#fca5a5;padding:24px;">جدول order_logs غير مفعّل بعد — انسخ كود SQL بالأعلى وشغّله في Supabase</td></tr>';
-      return;
+      currentRows = json.rows || [];
+      renderStats(currentRows);
+
+      const tgBox = $("telegramNotice");
+      const tgMsg = $("telegramMsg");
+      if (tgBox && tgMsg) {
+        tgBox.hidden = false;
+        tgMsg.textContent = json.telegramConfigured
+          ? "✓ التقرير اليومي التلقائي على تيليجرام مفعّل (الساعة 2:00 صباحاً بتوقيت القاهرة)"
+          : "ℹ️ قاعدة بيانات Cloudflare D1 شغالة تمام. ابعت التوكن والـ Chat ID لربط تقرير تيليجرام اليومي.";
+      }
+    } catch (e) {
+      $("logsBody").innerHTML = '<tr><td colspan="6" style="text-align:center;color:#fca5a5;padding:24px;">تعذر تحميل البيانات من Cloudflare D1</td></tr>';
     }
-
-    $("setupNotice").hidden = true;
-    currentRows = data || [];
-    renderStats(currentRows);
   }
 
   function renderStats(rows) {
@@ -215,10 +202,7 @@ create policy "public update order_logs" on public.order_logs for update using (
   }
 
   function boot() {
-    if (CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase) {
-      sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
-      loadLogs();
-    }
+    loadLogs();
 
     document.querySelectorAll(".f-btn[data-range]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -239,13 +223,6 @@ create policy "public update order_logs" on public.order_logs for update using (
 
     $("refreshBtn").addEventListener("click", loadLogs);
     $("csvBtn").addEventListener("click", exportCsv);
-    $("copySqlBtn").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(MIGRATION_SQL);
-        $("copySqlBtn").textContent = "تم النسخ ✓";
-        setTimeout(() => ($("copySqlBtn").textContent = "نسخ كود SQL"), 1500);
-      } catch {}
-    });
 
     if (window.EmadIcons) window.EmadIcons.hydrate();
   }

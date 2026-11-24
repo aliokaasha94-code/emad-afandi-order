@@ -10,7 +10,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;700;800;900&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     .stats-grid {
       width: 100%;
@@ -170,12 +169,9 @@
         </div>
       </section>
 
-      <!-- تنبيه تفعيل الجدول لو لسه متنفذش في Supabase -->
-      <section class="card" id="setupNotice" hidden>
-        <p class="status-text warm" style="font-size:18px; font-weight:800;">خطوة واحدة لتفعيل سجل الطلبات الدائم في Supabase</p>
-        <p class="hint">انسخ الكود ده وشغّله مرة واحدة في Supabase &larr; SQL Editor عشان يتسجل كل أوردر بوقته:</p>
-        <pre class="sql-box" id="sqlText"></pre>
-        <button class="btn btn-gold" id="copySqlBtn">نسخ كود SQL</button>
+      <!-- حالة تقرير تيليجرام اليومي -->
+      <section class="card" id="telegramNotice" hidden style="padding:14px 18px;">
+        <p class="hint" id="telegramMsg" style="margin:0; font-size:13.5px;"></p>
       </section>
 
       <section class="stats-grid">

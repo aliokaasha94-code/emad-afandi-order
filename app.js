@@ -397,10 +397,15 @@
     if (useSupabase() && sb) {
       try {
         await sb.from(CFG.TABLE).update({ name: val, updated_at: new Date().toISOString() }).eq("order_number", orderNo);
-        if (CFG.LOGS_TABLE) {
-          await sb.from(CFG.LOGS_TABLE).update({ customer_name: val }).eq("order_number", orderNo).neq("status", "done");
-        }
       } catch (e) {}
+    }
+    if (CFG.STATS_API_URL) {
+      fetch(CFG.STATS_API_URL + "/log/name", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ order_number: orderNo, customer_name: val }),
+        keepalive: true
+      }).catch(() => {});
     }
 
     const s = readStore();
