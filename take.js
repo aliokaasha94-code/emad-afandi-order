@@ -53,24 +53,39 @@
   }
 
   async function createOrder(num, sb) {
-    // 1. مزامنة سحابية مع Supabase (لتظهر فوراً على شاشة الكاشير/الآيباد عبر الإنترنت)
+    // 1. مزامنة سحابية مع Supabase (لتظهر فوراً على شاشة الكاشير/الآيباد عبر الإنترنت + تسجيل سجل التتبع)
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
     if (sb) {
+      let logId = null;
+      if (CFG.LOGS_TABLE) {
+        try {
+          const { data: logRow } = await sb
+            .from(CFG.LOGS_TABLE)
+            .insert({ order_number: num, status: "preparing", created_at: nowIso })
+            .select("id")
+            .single();
+          if (logRow && logRow.id) logId = logRow.id;
+        } catch (e) {}
+      }
+
       try {
-        const { error } = await sb.from(CFG.TABLE).upsert(
-          {
-            order_number: num,
-            status: "preparing",
-            on_way: false,
-            name: "",
-            phone: "",
-            items: "",
-            created_at: nowIso,
-            updated_at: nowIso
-          },
-          { onConflict: "order_number" }
-        );
+        const payload = {
+          order_number: num,
+          status: "preparing",
+          on_way: false,
+          name: "",
+          phone: "",
+          items: "",
+          created_at: nowIso,
+          updated_at: nowIso
+        };
+        if (logId) payload.log_id = logId;
+        let { error } = await sb.from(CFG.TABLE).upsert(payload, { onConflict: "order_number" });
+        if (error && logId) {
+          delete payload.log_id;
+          ({ error } = await sb.from(CFG.TABLE).upsert(payload, { onConflict: "order_number" }));
+        }
         if (error) console.warn("Supabase upsert error:", error);
       } catch (err) {
         console.warn("Supabase createOrder error:", err);

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0A0A0A" />
+  <title>عماد أفندي | تقارير وتتبّع طلبات التيك أواي</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;700;800;900&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .stats-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media (min-width: 720px) {
+      .stats-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--gold-border);
+      border-radius: 20px;
+      padding: 16px 14px;
+      text-align: center;
+    }
+    .kpi-val {
+      font-family: "Outfit", "Noto Kufi Arabic", sans-serif;
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--gold-bright);
+      margin: 4px 0;
+    }
+    .kpi-lbl {
+      font-size: 12.5px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .f-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      color: var(--cream);
+      border-radius: 99px;
+      padding: 8px 14px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .f-btn.active {
+      background: rgba(212, 175, 55, 0.2);
+      border-color: var(--gold);
+      color: var(--gold-bright);
+    }
+    .date-inp {
+      background: #101010;
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      color: var(--cream);
+      border-radius: 99px;
+      padding: 7px 12px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table.log-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      text-align: right;
+    }
+    table.log-table th {
+      color: var(--gold);
+      font-weight: 800;
+      padding: 12px 10px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+      white-space: nowrap;
+    }
+    table.log-table td {
+      padding: 11px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      white-space: nowrap;
+    }
+    .dur-pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 99px;
+      font-weight: 800;
+      font-size: 12px;
+    }
+    .dur-fast { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .dur-mid  { background: rgba(212, 175, 55, 0.18); color: var(--gold-bright); border: 1px solid rgba(212, 175, 55, 0.4); }
+    .dur-slow { background: rgba(229, 72, 77, 0.18); color: #fca5a5; border: 1px solid rgba(229, 72, 77, 0.45); }
+    .sql-box {
+      background: #0b0b0b;
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      border-radius: 14px;
+      padding: 12px;
+      font-family: monospace;
+      font-size: 12px;
+      color: #e5d8b2;
+      text-align: left;
+      direction: ltr;
+      white-space: pre-wrap;
+      max-height: 220px;
+      overflow: auto;
+      margin: 12px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="bg-waves" aria-hidden="true"></div>
+
+  <main class="wrap wrap-wide">
+    <header class="brand">
+      <img class="brand-logo" src="assets/logo.png" alt="عماد أفندي" />
+    </header>
+
+    <!-- بوابة PIN الإدارة -->
+    <section class="card" id="pinCard">
+      <p class="status-text">دخول تقارير الأداء (PIN الإدارة)</p>
+      <div style="height:12px"></div>
+      <div class="pin-box" dir="ltr">
+        <input id="p0" inputmode="numeric" maxlength="1" autocomplete="off" />
+        <input id="p1" inputmode="numeric" maxlength="1" autocomplete="off" />
+        <input id="p2" inputmode="numeric" maxlength="1" autocomplete="off" />
+        <input id="p3" inputmode="numeric" maxlength="1" autocomplete="off" />
+      </div>
+      <div style="height:12px"></div>
+      <button class="btn btn-gold" id="pinBtn"><span data-ic="lock"></span>دخول</button>
+      <p class="hint" id="pinErr"></p>
+    </section>
+
+    <!-- لوحة التقارير -->
+    <div id="statsBox" hidden style="width:100%; display:flex; flex-direction:column; gap:14px; align-items:center;">
+      <section class="card" style="padding:16px 20px;">
+        <div class="filter-bar">
+          <div class="filter-pills">
+            <button class="f-btn active" data-range="today">اليوم</button>
+            <button class="f-btn" data-range="yesterday">أمس</button>
+            <button class="f-btn" data-range="7days">آخر 7 أيام</button>
+            <input type="date" class="date-inp" id="customDate" />
+          </div>
+          <div class="filter-pills">
+            <button class="f-btn" id="refreshBtn">تحديث</button>
+            <button class="f-btn" id="csvBtn" style="border-color:var(--gold); color:var(--gold-bright);">تصدير Excel (CSV)</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- تنبيه تفعيل الجدول لو لسه متنفذش في Supabase -->
+      <section class="card" id="setupNotice" hidden>
+        <p class="status-text warm" style="font-size:18px; font-weight:800;">خطوة واحدة لتفعيل سجل الطلبات الدائم في Supabase</p>
+        <p class="hint">انسخ الكود ده وشغّله مرة واحدة في Supabase &larr; SQL Editor عشان يتسجل كل أوردر بوقته:</p>
+        <pre class="sql-box" id="sqlText"></pre>
+        <button class="btn btn-gold" id="copySqlBtn">نسخ كود SQL</button>
+      </section>
+
+      <section class="stats-grid">
+        <div class="kpi-card">
+          <div class="kpi-lbl">إجمالي طلبات التيك أواي</div>
+          <div class="kpi-val" id="kpiTotal">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">متوسط وقت التحضير</div>
+          <div class="kpi-val" id="kpiAvg">–</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">أسرع / أبطأ طلب</div>
+          <div class="kpi-val" id="kpiMinMax" style="font-size:21px;">–</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">طلبات تأخرت (+5 د)</div>
+          <div class="kpi-val" id="kpiSlow" style="color:#fca5a5;">0</div>
+        </div>
+      </section>
+
+      <section class="card" style="padding:14px 16px;">
+        <div class="table-wrap">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>#الطلب</th>
+                <th>العميل</th>
+                <th>وقت الطلب</th>
+                <th>وقت الجاهزية</th>
+                <th>مدة التحضير</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody id="logsBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--muted); padding:26px;">جاري التحميل...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="icons.js"></script>
+  <script src="stats.js"></script>
+</body>
+</html>

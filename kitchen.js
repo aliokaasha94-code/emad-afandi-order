@@ -201,7 +201,9 @@
       notifiedOnWay.delete(order);
     }
 
-    // 1. تحديث Supabase السحابي
+    const prev = cache[order] || {};
+
+    // 1. تحديث Supabase السحابي + تحديث سجل الأداء اليومي (order_logs)
     if (useSupabase() && sb) {
       try {
         const updatePayload = {
@@ -212,6 +214,32 @@
           updatePayload.on_way = false;
         }
         await sb.from(CFG.TABLE).update(updatePayload).eq("order_number", order);
+
+        if (CFG.LOGS_TABLE && !recall) {
+          try {
+            const logUpdate = { status };
+            if (status === "ready" && prev.status !== "ready") {
+              logUpdate.ready_at = nowIso;
+              if (prev.createdAt) {
+                logUpdate.prep_seconds = Math.max(0, Math.round((nowMs - prev.createdAt) / 1000));
+              }
+            } else if (status === "done") {
+              logUpdate.done_at = nowIso;
+              if (prev.status === "ready" && prev.updatedAt) {
+                logUpdate.pickup_seconds = Math.max(0, Math.round((nowMs - prev.updatedAt) / 1000));
+              } else if (prev.status !== "ready" && prev.createdAt) {
+                logUpdate.ready_at = nowIso;
+                logUpdate.prep_seconds = Math.max(0, Math.round((nowMs - prev.createdAt) / 1000));
+              }
+            }
+            if (prev.log_id) {
+              await sb.from(CFG.LOGS_TABLE).update(logUpdate).eq("id", prev.log_id);
+            } else {
+              await sb.from(CFG.LOGS_TABLE).update(logUpdate).eq("order_number", order).neq("status", "done");
+            }
+          } catch (logErr) {}
+        }
+
         await refresh();
       } catch (e) {
         console.warn("Supabase update error:", e);
@@ -243,6 +271,7 @@
             status: r.status,
             name: r.name || "",
             items: r.items || "",
+            log_id: r.log_id || null,
             on_way: Boolean(r.on_way),
             createdAt: new Date(r.created_at || Date.now()).getTime(),
             updatedAt: new Date(r.updated_at || Date.now()).getTime(),
