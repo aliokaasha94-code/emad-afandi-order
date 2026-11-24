@@ -5,6 +5,11 @@
 (function () {
   "use strict";
 
+  // منع التكبير/التصغير (Pinch Zoom) على آيباد الكاشير أثناء التبديل بين التطبيقات مع السماح بالتبديل بالـ 4 أصابع عادي
+  ["gesturestart", "gesturechange", "gestureend"].forEach((ev) => {
+    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  });
+
   const CFG = window.EMAD_CONFIG || {};
   const $ = (id) => document.getElementById(id);
   const ordersEl = $("orders");
