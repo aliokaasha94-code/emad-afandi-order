@@ -1,5 +1,7 @@
 name = "emad-afandi-order"
 pages_build_output_dir = "."
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
