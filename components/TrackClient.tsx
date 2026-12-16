@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { playPagerChime, startChimeLoop, stopChimeLoop, unlockAudio, vibrate } from "@/lib/sound";
+import { FormField } from "@/components/FormField";
 
 type Status = "received" | "preparing" | "ready" | "picked_up" | "cancelled";
 
@@ -426,7 +427,11 @@ export default function TrackClient({ token }: { token: string }) {
         </section>
 
         {/* Customer Name Optional Input */}
-        <div className="relative">
+        <FormField
+          label={lang === "ar" ? "اسمك (اختياري)" : "Your Name (Optional)"}
+          srOnlyLabel
+          className="relative"
+        >
           <input
             type="text"
             value={customerName}
@@ -434,7 +439,7 @@ export default function TrackClient({ token }: { token: string }) {
             placeholder={lang === "ar" ? "✏️ اسمك (اختياري)" : "✏️ Your Name (Optional)"}
             className="w-full rounded-2xl border border-transparent bg-white/70 px-4 py-3 text-center text-sm font-medium text-[#14171A] placeholder-[#727B83] shadow-sm focus:border-[#14171A] focus:bg-white focus:outline-none"
           />
-        </div>
+        </FormField>
       </div>
 
       {/* Footer */}

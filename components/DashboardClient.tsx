@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { playPagerChime, unlockAudio } from "@/lib/sound";
+import { FormField } from "@/components/FormField";
 
 interface Order {
   id: string;
@@ -403,20 +404,30 @@ export default function DashboardClient() {
 
             {/* Item notes / Customer name input */}
             <div className="mt-4 space-y-2">
-              <input
-                type="text"
-                value={itemsValue}
-                onChange={(e) => setItemsValue(e.target.value)}
-                placeholder="تفاصيل الطلب (مثال: 2 تركي زيادة، 1 كابتشينو)"
-                className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs text-white placeholder-white/40 focus:border-[#B5FF14] focus:outline-none"
-              />
-              <input
-                type="text"
-                value={nameValue}
-                onChange={(e) => setNameValue(e.target.value)}
-                placeholder="اسم العميل (اختياري)"
-                className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-white placeholder-white/40 focus:border-[#B5FF14] focus:outline-none"
-              />
+              <FormField
+                label="تفاصيل الطلب"
+                labelClassName="block text-[11px] font-semibold text-white/60 mb-1"
+              >
+                <input
+                  type="text"
+                  value={itemsValue}
+                  onChange={(e) => setItemsValue(e.target.value)}
+                  placeholder="مثال: 2 تركي زيادة، 1 كابتشينو"
+                  className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs text-white placeholder-white/40 focus:border-[#B5FF14] focus:outline-none"
+                />
+              </FormField>
+              <FormField
+                label="اسم العميل (اختياري)"
+                labelClassName="block text-[11px] font-semibold text-white/60 mb-1"
+              >
+                <input
+                  type="text"
+                  value={nameValue}
+                  onChange={(e) => setNameValue(e.target.value)}
+                  placeholder="اكتب اسم العميل..."
+                  className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-white placeholder-white/40 focus:border-[#B5FF14] focus:outline-none"
+                />
+              </FormField>
             </div>
 
             {/* Numpad Grid */}

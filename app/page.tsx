@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { FormField } from "@/components/FormField";
 
 export default function Home() {
   const [orderInput, setOrderInput] = useState("");
@@ -41,14 +42,19 @@ export default function Home() {
           </p>
 
           <form onSubmit={handleTrack} className="mt-4 space-y-3">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={orderInput}
-              onChange={(e) => setOrderInput(e.target.value)}
-              placeholder="مثال: 1 أو 24"
-              className="w-full rounded-2xl border border-[#E9E7DF] bg-[#F9F8F3] px-4 py-3.5 text-center font-outfit text-2xl font-black text-[#14171A] placeholder-[#727B83]/40 focus:border-[#14171A] focus:outline-none"
-            />
+            <FormField
+              label="رقم الأوردر"
+              labelClassName="block text-xs font-bold text-[#727B83] mb-1.5"
+            >
+              <input
+                type="text"
+                inputMode="numeric"
+                value={orderInput}
+                onChange={(e) => setOrderInput(e.target.value)}
+                placeholder="مثال: 1 أو 24"
+                className="w-full rounded-2xl border border-[#E9E7DF] bg-[#F9F8F3] px-4 py-3.5 text-center font-outfit text-2xl font-black text-[#14171A] placeholder-[#727B83]/40 focus:border-[#14171A] focus:outline-none"
+              />
+            </FormField>
             <button
               type="submit"
               className="w-full rounded-2xl bg-[#14171A] py-3.5 font-cairo text-base font-black text-[#B5FF14] shadow-md hover:bg-black active:scale-95"

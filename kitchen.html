@@ -70,14 +70,20 @@
 
     <!-- بوابة PIN -->
     <section class="card" id="pinCard">
-      <p class="status-text">دخل PIN الكاشير</p>
-      <div style="height:12px"></div>
-      <div class="pin-box" dir="ltr">
-        <input id="p0" inputmode="numeric" maxlength="1" autocomplete="off" />
-        <input id="p1" inputmode="numeric" maxlength="1" autocomplete="off" />
-        <input id="p2" inputmode="numeric" maxlength="1" autocomplete="off" />
-        <input id="p3" inputmode="numeric" maxlength="1" autocomplete="off" />
-      </div>
+      <fieldset class="pin-fieldset">
+        <legend class="status-text">دخل PIN الكاشير</legend>
+        <div style="height:12px"></div>
+        <div class="pin-box" dir="ltr">
+          <label class="sr-only" for="p0">الرقم الأول من رمز PIN (Digit 1)</label>
+          <input id="p0" inputmode="numeric" maxlength="1" autocomplete="off" />
+          <label class="sr-only" for="p1">الرقم الثاني من رمز PIN (Digit 2)</label>
+          <input id="p1" inputmode="numeric" maxlength="1" autocomplete="off" />
+          <label class="sr-only" for="p2">الرقم الثالث من رمز PIN (Digit 3)</label>
+          <input id="p2" inputmode="numeric" maxlength="1" autocomplete="off" />
+          <label class="sr-only" for="p3">الرقم الرابع من رمز PIN (Digit 4)</label>
+          <input id="p3" inputmode="numeric" maxlength="1" autocomplete="off" />
+        </div>
+      </fieldset>
       <div style="height:12px"></div>
       <button class="btn btn-gold" id="pinBtn"><span data-ic="lock"></span>دخول</button>
       <p class="hint" id="pinErr"></p>
