@@ -22,10 +22,9 @@
   silenceAudio.preload = "auto";
   silenceAudio.loop = true;
 
-  // نغمات هادئة وفخمة (Warm Boutique Bell: C5 -> E5 -> G5)
-  const TONE_1 = 523.25; // C5
-  const TONE_2 = 659.25; // E5
-  const TONE_3 = 783.99; // G5
+  // رنة حيوية عالية الوضوح (Lively Crisp Cafe Bell: A5 -> D6 -> A5 -> D6)
+  const TONE_1 = 880.0;   // A5 (نغمة حية واضحة جداً)
+  const TONE_2 = 1174.66; // D6 (رنين عالي النقاء يقطع ضوضاء الكافيه)
 
   function audio() {
     if (!ctx) {
@@ -33,16 +32,16 @@
       if (!AC) return null;
       ctx = new AC();
 
-      // ضاغط ومحدد للصوت لرفع وضوح الجرس على سماعة الموبايل بدون تشويش
+      // ضاغط ومحدد قوي لرفع وضوح الرنة حتى لو صوت الموبايل منخفض بدون تشويش
       compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.setValueAtTime(-12, ctx.currentTime);
-      compressor.knee.setValueAtTime(10, ctx.currentTime);
-      compressor.ratio.setValueAtTime(6, ctx.currentTime);
-      compressor.attack.setValueAtTime(0.003, ctx.currentTime);
-      compressor.release.setValueAtTime(0.2, ctx.currentTime);
+      compressor.threshold.setValueAtTime(-16, ctx.currentTime);
+      compressor.knee.setValueAtTime(6, ctx.currentTime);
+      compressor.ratio.setValueAtTime(10, ctx.currentTime);
+      compressor.attack.setValueAtTime(0.002, ctx.currentTime);
+      compressor.release.setValueAtTime(0.15, ctx.currentTime);
 
       masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(1.85, ctx.currentTime);
+      masterGain.gain.setValueAtTime(2.6, ctx.currentTime);
       masterGain.connect(compressor);
       compressor.connect(ctx.destination);
     }
@@ -52,7 +51,7 @@
     return ctx;
   }
 
-  // توليد نغمة جرس ناعمة ودافية بدون حدة
+  // توليد نغمة جرس حية وقوية
   function tone(freq, startAt, duration, vol) {
     const c = audio();
     if (!c || !masterGain) return;
@@ -60,21 +59,21 @@
     const gain = c.createGain();
     gain.connect(masterGain);
 
-    const peak = vol || 0.55;
+    const peak = vol || 0.9;
     gain.gain.setValueAtTime(0.0001, startAt);
-    gain.gain.linearRampToValueAtTime(peak, startAt + 0.018);
+    gain.gain.linearRampToValueAtTime(peak, startAt + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
 
     const osc = c.createOscillator();
     osc.type = "sine";
     osc.frequency.setValueAtTime(freq, startAt);
 
-    // طبقة دافية خفيفة تخلي الصوت مسموع على سماعات الموبايل الصغيرة
+    // طبقة رنين غنية تبرز الرنة على سماعة الموبايل الصغيرة
     const bodyOsc = c.createOscillator();
     bodyOsc.type = "triangle";
     bodyOsc.frequency.setValueAtTime(freq, startAt);
     const bodyGain = c.createGain();
-    bodyGain.gain.setValueAtTime(0.3, startAt);
+    bodyGain.gain.setValueAtTime(0.45, startAt);
 
     osc.connect(gain);
     bodyOsc.connect(bodyGain);
@@ -82,11 +81,11 @@
 
     osc.start(startAt);
     bodyOsc.start(startAt);
-    osc.stop(startAt + duration + 0.05);
-    bodyOsc.stop(startAt + duration + 0.05);
+    osc.stop(startAt + duration + 0.04);
+    bodyOsc.stop(startAt + duration + 0.04);
   }
 
-  // رنة هادئة وراقية: نغمة ثلاثية دافية مع اهتزاز
+  // رنة نداء سريعة وواضحة: رنتين حيويتين (دينج-دونج .. دينج-دونج) مع اهتزاز قوي
   function playPagerChime() {
     // تشغيل الاهتزاز بقوة ومدة أطول على الموبايل
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
@@ -100,9 +99,10 @@
       const scheduleTones = () => {
         try {
           const t = c.currentTime + 0.02;
-          tone(TONE_1, t, 0.55, 0.55);
-          tone(TONE_2, t + 0.14, 0.65, 0.6);
-          tone(TONE_3, t + 0.28, 1.1, 0.65);
+          tone(TONE_1, t, 0.28, 0.85);
+          tone(TONE_2, t + 0.12, 0.42, 0.95);
+          tone(TONE_1, t + 0.48, 0.28, 0.85);
+          tone(TONE_2, t + 0.60, 0.58, 1.0);
         } catch (e) {
           console.warn("Tone schedule error:", e);
         }

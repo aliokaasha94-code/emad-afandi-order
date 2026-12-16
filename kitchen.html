@@ -68,30 +68,8 @@
       <img class="brand-logo" src="assets/logo.png" alt="عماد أفندي" />
     </header>
 
-    <!-- بوابة PIN -->
-    <section class="card" id="pinCard">
-      <fieldset class="pin-fieldset">
-        <legend class="status-text">دخل PIN الكاشير</legend>
-        <div style="height:12px"></div>
-        <div class="pin-box" dir="ltr">
-          <label for="p0" class="sr-only">الرقم 1 من رمز PIN</label>
-          <input id="p0" inputmode="numeric" maxlength="1" autocomplete="off" />
-          <label for="p1" class="sr-only">الرقم 2 من رمز PIN</label>
-          <input id="p1" inputmode="numeric" maxlength="1" autocomplete="off" />
-          <label for="p2" class="sr-only">الرقم 3 من رمز PIN</label>
-          <input id="p2" inputmode="numeric" maxlength="1" autocomplete="off" />
-          <label for="p3" class="sr-only">الرقم 4 من رمز PIN</label>
-          <input id="p3" inputmode="numeric" maxlength="1" autocomplete="off" />
-        </div>
-      </fieldset>
-      <div style="height:12px"></div>
-      <button class="btn btn-gold" id="pinBtn"><span data-ic="lock"></span>دخول</button>
-      <p class="hint" id="pinErr"></p>
-      <p class="hint">عميل؟ امسح QR الكاونتر.. أو <a href="take" style="color:var(--gold);">افتح صفحة استلام رقم</a></p>
-    </section>
-
-    <!-- الشاشة الرئيسية (لوحة نداء الكاشير والباريستا المبسطة للآيباد) -->
-    <div id="mainBox" hidden style="width:100%; display:flex; flex-direction:column; gap:14px; align-items:center;">
+    <!-- الشاشة الرئيسية (لوحة نداء الكاشير والباريستا المبسطة للآيباد - دخول مباشر) -->
+    <div id="mainBox" style="width:100%; display:flex; flex-direction:column; gap:14px; align-items:center;">
       <section class="card" style="padding:16px 20px;">
         <div class="topbar">
           <div style="display:flex; flex-direction:column; gap:2px; text-align:right;">

@@ -21,47 +21,11 @@
   let lastSig = "";
   let notifiedOnWay = new Set();
 
-  /* ---------- بوابة الـ PIN ---------- */
-  const inputs = [$("p0"), $("p1"), $("p2"), $("p3")];
-  inputs.forEach((inp, i) => {
-    inp.addEventListener("input", () => {
-      inp.value = inp.value.replace(/\D/g, "").slice(0, 1);
-      if (inp.value && i < 3) inputs[i + 1].focus();
-    });
-    inp.addEventListener("keydown", (e) => {
-      if (e.key === "Backspace" && !inp.value && i > 0) inputs[i - 1].focus();
-      if (e.key === "Enter") $("pinBtn").click();
-    });
-  });
-
-  function unlock() {
-    $("pinCard").hidden = true;
-    const mb = $("mainBox");
-    mb.hidden = false;
-    mb.style.display = "flex";
-    try {
-      sessionStorage.setItem("emad_kitchen_ok", "1");
-    } catch {}
-    boot();
-  }
-
-  $("pinBtn").addEventListener("click", () => {
-    const pin = inputs.map((x) => x.value).join("");
-    if (pin === (CFG.KITCHEN_PIN || "1919")) {
-      $("pinErr").textContent = "";
-      unlock();
-    } else {
-      $("pinErr").textContent = "PIN غير صحيح، حاول مرة أخرى";
-      inputs.forEach((x) => (x.value = ""));
-      inputs[0].focus();
-    }
-  });
-
-  try {
-    if (sessionStorage.getItem("emad_kitchen_ok") === "1") unlock();
-    else inputs[0].focus();
-  } catch {
-    inputs[0].focus();
+  /* ---------- دخول مباشر على شاشة التشغيل ---------- */
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => boot());
+  } else {
+    setTimeout(() => boot(), 0);
   }
 
   /* ---------- المخزن والتزامن ---------- */
