@@ -495,7 +495,11 @@ export default function TrackClient({ token }: { token: string }) {
 
         {/* Customer Name Optional Input */}
         <div className="relative">
+          <label htmlFor="track-customer-name" className="sr-only">
+            {lang === "ar" ? "اسمك (اختياري)" : "Your Name (Optional)"}
+          </label>
           <input
+            id="track-customer-name"
             type="text"
             value={customerName}
             onChange={(e) => handleSaveName(e.target.value)}

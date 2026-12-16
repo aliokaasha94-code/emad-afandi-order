@@ -41,7 +41,11 @@ export default function Home() {
           </p>
 
           <form onSubmit={handleTrack} className="mt-4 space-y-3">
+            <label htmlFor="order-number-input" className="sr-only">
+              رقم الأوردر
+            </label>
             <input
+              id="order-number-input"
               type="text"
               inputMode="numeric"
               value={orderInput}

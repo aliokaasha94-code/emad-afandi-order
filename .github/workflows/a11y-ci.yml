@@ -1,0 +1,23 @@
+name: Accessibility CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  a11y:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --legacy-peer-deps
+      - name: Run ESLint jsx-a11y checks
+        run: npm run lint:a11y
+      - name: Build application
+        run: npm run build
+      - run: npx playwright install chromium --with-deps
+      - name: Run axe-core form accessibility checks
+        run: npm run test:a11y
