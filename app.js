@@ -20,6 +20,108 @@
   const receivedBtn = $("receivedBtn");
   const nameInput = $("nameInput");
   const howModal = $("howModal");
+
+  /* ---------- Accessible Dialog Controller for #howModal ---------- */
+  const FOCUSABLE_SEL = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  let howModalActive = false;
+  let howModalPrevFocus = null;
+  let howModalInertNodes = [];
+
+  function getVisibleFocusables(root) {
+    return Array.from(root.querySelectorAll(FOCUSABLE_SEL)).filter((el) => {
+      if (el.disabled || el.getAttribute("aria-hidden") === "true" || el.closest("[inert], [hidden]")) return false;
+      const st = window.getComputedStyle(el);
+      return st.display !== "none" && st.visibility !== "hidden" && el.getClientRects().length > 0;
+    });
+  }
+
+  function handleHowModalKeydown(e) {
+    if (!howModalActive || !howModal) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      dismissHowModal();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const focusables = getVisibleFocusables(howModal);
+    if (focusables.length === 0) {
+      e.preventDefault();
+      howModal.focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (!active || active === first || !howModal.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (!active || active === last || !howModal.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function openHowModal() {
+    if (!howModal || howModalActive) return;
+    howModalPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    howModal.setAttribute("role", "dialog");
+    howModal.setAttribute("aria-modal", "true");
+    if (!howModal.hasAttribute("tabindex")) howModal.setAttribute("tabindex", "-1");
+    howModal.hidden = false;
+    howModalActive = true;
+
+    howModalInertNodes = [];
+    Array.from(document.body.children).forEach((child) => {
+      if (child === howModal || !(child instanceof HTMLElement) || child.tagName === "SCRIPT" || child.tagName === "STYLE") return;
+      howModalInertNodes.push({
+        el: child,
+        prevInert: child.inert,
+        prevAriaHidden: child.getAttribute("aria-hidden"),
+      });
+      child.inert = true;
+      child.setAttribute("aria-hidden", "true");
+    });
+
+    document.addEventListener("keydown", handleHowModalKeydown, true);
+    window.requestAnimationFrame(() => {
+      if (!howModalActive) return;
+      const primary = $("howOk");
+      if (primary && primary.getClientRects().length > 0) {
+        primary.focus();
+      } else {
+        const focusables = getVisibleFocusables(howModal);
+        (focusables[0] || howModal).focus();
+      }
+    });
+  }
+
+  function closeHowModal() {
+    if (!howModal) return;
+    howModal.hidden = true;
+    if (!howModalActive) return;
+    howModalActive = false;
+    document.removeEventListener("keydown", handleHowModalKeydown, true);
+    howModalInertNodes.forEach(({ el, prevInert, prevAriaHidden }) => {
+      el.inert = prevInert;
+      if (prevAriaHidden === null) el.removeAttribute("aria-hidden");
+      else el.setAttribute("aria-hidden", prevAriaHidden);
+    });
+    howModalInertNodes = [];
+    if (howModalPrevFocus && howModalPrevFocus.isConnected) {
+      howModalPrevFocus.focus();
+    }
+    howModalPrevFocus = null;
+  }
+
+  function dismissHowModal(e) {
+    if (e) e.stopPropagation();
+    if (window.EmadSound) window.EmadSound.unlockAudio();
+    closeHowModal();
+    updateArmedUI();
+  }
   const howOk = $("howOk");
   const howClose = $("howClose");
   const howCardOrderNo = $("howCardOrderNo");
@@ -267,7 +369,7 @@
 
     // 1. حالة تم الاستلام (Done)
     if (status === "done" || status === "picked_up") {
-      if (howModal) howModal.hidden = true;
+      closeHowModal();
       trackWrapper.hidden = true;
       readyWrapper.hidden = true;
       doneCard.hidden = false;
@@ -281,7 +383,7 @@
 
     // 2. حالة الطلب جاهز (Ready)
     if (status === "ready") {
-      if (howModal) howModal.hidden = true;
+      closeHowModal();
       trackWrapper.hidden = true;
       readyWrapper.hidden = false;
       document.body.classList.add("is-ready");
@@ -324,9 +426,9 @@
     if (howCardOrderNo) howCardOrderNo.textContent = "#" + orderNo;
     const isUnlocked = window.EmadSound && window.EmadSound.isUnlocked();
     if (!isUnlocked && howModal) {
-      howModal.hidden = false;
+      openHowModal();
     } else if (howModal) {
-      howModal.hidden = true;
+      closeHowModal();
     }
     document.title = "طلبك قيد التحضير #" + orderNo + " - عماد أفندي";
     requestWakeLock();
@@ -490,17 +592,17 @@
         await Notification.requestPermission();
       } catch (err) {}
     }
-    if (howModal) howModal.hidden = true;
+    closeHowModal();
     updateArmedUI();
   }
 
   if (howOk) howOk.addEventListener("click", confirmAndUnlockAudio);
-  if (howClose) howClose.addEventListener("click", (e) => {
-    if (e) e.stopPropagation();
-    if (window.EmadSound) window.EmadSound.unlockAudio();
-    if (howModal) howModal.hidden = true;
-    updateArmedUI();
-  });
+  if (howClose) howClose.addEventListener("click", dismissHowModal);
+  if (howModal) {
+    howModal.addEventListener("click", (e) => {
+      if (e.target === howModal) dismissHowModal(e);
+    });
+  }
 
   if ($("notifyCard")) {
     $("notifyCard").addEventListener("click", (e) => {

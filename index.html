@@ -193,11 +193,11 @@
   </main>
 
   <!-- نافذة الشرح الترحيبية على طريقة ناديني (Nadeeni-Style Bottom Sheet) -->
-  <div class="modal-overlay" id="howModal" hidden>
+  <div class="modal-overlay" id="howModal" role="dialog" aria-modal="true" aria-labelledby="howModalTitle" tabindex="-1" hidden>
     <div class="modal-content">
       <button class="modal-close" id="howClose" aria-label="إغلاق"><span data-ic="close"></span></button>
 
-      <div class="modal-title font-head">كده بيشتغل المنادي</div>
+      <h2 class="modal-title font-head" id="howModalTitle">كده بيشتغل المنادي</h2>
 
       <div class="how-cards-grid">
         <!-- كارت 1: رقم حضرتك -->

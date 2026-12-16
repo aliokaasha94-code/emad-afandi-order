@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { playPagerChime, startChimeLoop, stopChimeLoop, unlockAudio, vibrate } from "@/lib/sound";
+import { AccessibleDialog } from "./AccessibleDialog";
 
 type Status = "received" | "preparing" | "ready" | "picked_up" | "cancelled";
 
@@ -447,13 +448,19 @@ export default function TrackClient({ token }: { token: string }) {
       {/* ------------------------------------------------------------- */}
       {/* ONBOARDING MODAL / BOTTOM SHEET (Image 3)                     */}
       {/* ------------------------------------------------------------- */}
-      {showHow ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm p-0 sm:items-center sm:p-4 animate-in fade-in duration-300">
-          <div className="w-full max-w-md rounded-t-[36px] sm:rounded-[36px] bg-[#F9F8F3] p-6 shadow-2xl">
+      <AccessibleDialog
+        isOpen={showHow}
+        onClose={() => setShowHow(false)}
+        ariaLabelledBy="track-how-modal-title"
+        backdropClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm p-0 sm:items-center sm:p-4 animate-in fade-in duration-300"
+        panelClassName="w-full max-w-md rounded-t-[36px] sm:rounded-[36px] bg-[#F9F8F3] p-6 shadow-2xl"
+      >
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-4">
               <button
+                type="button"
                 onClick={() => setShowHow(false)}
+                aria-label={lang === "ar" ? "إغلاق" : "Close"}
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-black/5 text-lg font-bold hover:bg-black/10"
               >
                 ✕
@@ -464,7 +471,7 @@ export default function TrackClient({ token }: { token: string }) {
             </div>
 
             {/* Modal Title */}
-            <h2 className="mt-2 text-center font-cairo text-2xl font-black text-[#14171A]">
+            <h2 id="track-how-modal-title" className="mt-2 text-center font-cairo text-2xl font-black text-[#14171A]">
               {lang === "ar" ? "هيك بيشتغل النظام" : "How It Works"}
             </h2>
 
@@ -516,9 +523,7 @@ export default function TrackClient({ token }: { token: string }) {
                   : "Then browser will ask: click 'Allow'"}
               </p>
             </div>
-          </div>
-        </div>
-      ) : null}
+      </AccessibleDialog>
     </main>
   );
 }
