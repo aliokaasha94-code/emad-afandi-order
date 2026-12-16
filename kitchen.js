@@ -343,8 +343,9 @@
     if (window.EmadIcons) window.EmadIcons.hydrate(ordersEl);
   }
 
-  // تحديث عدادات الوقت كل ثانية
+  // تحديث عدادات الوقت كل ثانية (فقط لو الشاشة ظاهرة لتوفير البطارية)
   setInterval(() => {
+    if (document.hidden) return;
     document.querySelectorAll(".timer[data-t]").forEach((el) => {
       el.innerHTML = '<span class="livedot"></span>' + fmt(Date.now() - Number(el.dataset.t));
     });
@@ -387,12 +388,28 @@
 
     if (useSupabase() && window.supabase) {
       try {
+        let realtimeSubscribed = false;
         sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
         refresh();
         sb.channel(CFG.CHANNEL)
           .on("postgres_changes", { event: "*", schema: "public", table: CFG.TABLE }, () => refresh())
-          .subscribe();
-        setInterval(refresh, 3000);
+          .subscribe((status) => {
+            realtimeSubscribed = status === "SUBSCRIBED";
+          });
+
+        // فحص احتياطي كل 10 ثواني مع Realtime (أو 3 ثواني لو الـ WebSocket مش متصل) ويتوقف في الخلفية
+        let lastPollAt = Date.now();
+        setInterval(() => {
+          if (document.hidden) return;
+          const interval = realtimeSubscribed ? 10000 : 3000;
+          if (Date.now() - lastPollAt < interval) return;
+          lastPollAt = Date.now();
+          refresh();
+        }, 1500);
+
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") refresh();
+        });
       } catch (e) {
         refresh();
       }

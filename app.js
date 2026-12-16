@@ -199,26 +199,9 @@
     render(local.status || "preparing", local);
 
     try {
-      sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
-      sb.from(CFG.TABLE).select("*").eq("order_number", order).maybeSingle().then(({ data }) => {
-        if (data && data.status) {
-          lastUpdatedAt = data.updated_at;
-          render(data.status, data);
-        }
-      });
-      sb.channel(CFG.CHANNEL)
-        .on("postgres_changes", { event: "*", schema: "public", table: CFG.TABLE }, (payload) => {
-          const row = payload.new || {};
-          if (String(row.order_number) === String(order) && row.status) {
-            lastUpdatedAt = row.updated_at;
-            render(row.status, row);
-          }
-        })
-        .subscribe();
-
-      // فحص دوري كل 1.2 ثانية كخط دفاع فوري وسريع لو انقطع الـ WebSocket في خلفية الموبايل
-      setInterval(() => {
-        if (!sb) return;
+      let realtimeSubscribed = false;
+      const syncOrderOnce = () => {
+        if (!sb || currentStatus === "done" || currentStatus === "picked_up") return;
         sb.from(CFG.TABLE).select("*").eq("order_number", order).maybeSingle().then(({ data }) => {
           if (data && data.status) {
             const isNewStatus = data.status !== currentStatus;
@@ -229,7 +212,35 @@
             }
           }
         });
-      }, 1200);
+      };
+
+      sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+      syncOrderOnce();
+      sb.channel(CFG.CHANNEL)
+        .on("postgres_changes", { event: "*", schema: "public", table: CFG.TABLE }, (payload) => {
+          const row = payload.new || {};
+          if (String(row.order_number) === String(order) && row.status) {
+            lastUpdatedAt = row.updated_at;
+            render(row.status, row);
+          }
+        })
+        .subscribe((status) => {
+          realtimeSubscribed = status === "SUBSCRIBED";
+        });
+
+      // فحص احتياطي خفيف كل 10 ثواني مع Realtime (أو 3 ثواني لو الـ WebSocket لسه متصلش) ويتوقف في الخلفية أو بعد التسليم
+      let lastPollAt = Date.now();
+      setInterval(() => {
+        if (document.hidden || currentStatus === "done" || currentStatus === "picked_up") return;
+        const interval = realtimeSubscribed ? 10000 : 3000;
+        if (Date.now() - lastPollAt < interval) return;
+        lastPollAt = Date.now();
+        syncOrderOnce();
+      }, 1500);
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") syncOrderOnce();
+      });
     } catch (e) {
       console.warn("Supabase init error, falling back to local:", e);
       initLocal(order);
