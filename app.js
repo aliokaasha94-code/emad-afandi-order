@@ -42,6 +42,8 @@
     }
   }
 
+  const ORDER_COLUMNS = "order_number,status,on_way,name,items,updated_at";
+
   let bellOn = true;
   let alertSilenced = false;
   let currentStatus = "preparing";
@@ -49,6 +51,17 @@
   let bc = null;
   let wakeLockObj = null;
   let swReg = null;
+  let realtimeChannel = null;
+  let realtimeConnected = false;
+  let pollTimer = null;
+  let localPollTimer = null;
+  let isFetchingOrder = false;
+  let isTerminal = false;
+  let activeOrder = null;
+
+  function isTerminalStatus(status) {
+    return status === "done" || status === "picked_up";
+  }
 
   /* ---------- تسجيل Service Worker لدعم إشعارات ونغمات النظام المباشرة ---------- */
   async function registerServiceWorker() {
@@ -122,8 +135,18 @@
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && currentStatus !== "done") {
+    if (document.hidden) {
+      stopFallbackPolling();
+      return;
+    }
+    if (document.visibilityState === "visible" && !isTerminalStatus(currentStatus) && !isTerminal) {
       requestWakeLock();
+      if (sb && activeOrder) {
+        fetchOrderFromSupabase(activeOrder, false);
+        if (!realtimeConnected) {
+          startFallbackPolling(activeOrder);
+        }
+      }
     }
   });
 
@@ -191,45 +214,121 @@
     });
   }
 
+  function stopFallbackPolling() {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function startFallbackPolling(order) {
+    if (!sb || isTerminal || isTerminalStatus(currentStatus) || realtimeConnected || document.hidden) return;
+    if (pollTimer !== null) return;
+    const intervalMs = Number(CFG.CUSTOMER_FALLBACK_POLL_MS) > 0 ? Number(CFG.CUSTOMER_FALLBACK_POLL_MS) : 3000;
+    pollTimer = setInterval(() => {
+      if (isTerminal || isTerminalStatus(currentStatus)) {
+        cleanupTerminalState();
+        return;
+      }
+      if (document.hidden || realtimeConnected) {
+        stopFallbackPolling();
+        return;
+      }
+      fetchOrderFromSupabase(order, false);
+    }, intervalMs);
+  }
+
+  function cleanupTerminalState() {
+    isTerminal = true;
+    stopFallbackPolling();
+    if (localPollTimer !== null) {
+      clearInterval(localPollTimer);
+      localPollTimer = null;
+    }
+    if (realtimeChannel && sb) {
+      const ch = realtimeChannel;
+      realtimeChannel = null;
+      realtimeConnected = false;
+      try {
+        sb.removeChannel(ch);
+      } catch (e) {
+        console.warn("Error removing Supabase channel:", e);
+      }
+    }
+    if (wakeLockObj) {
+      const wl = wakeLockObj;
+      wakeLockObj = null;
+      try {
+        wl.release();
+      } catch (e) {}
+    }
+  }
+
+  async function fetchOrderFromSupabase(order, forceRender) {
+    if (!sb || isTerminal || isFetchingOrder) return;
+    isFetchingOrder = true;
+    try {
+      const { data, error } = await sb
+        .from(CFG.TABLE)
+        .select(ORDER_COLUMNS)
+        .eq("order_number", order)
+        .maybeSingle();
+      if (error || !data || !data.status || isTerminal) return;
+      const isNewStatus = data.status !== currentStatus;
+      const isNewUpdate = data.updated_at && data.updated_at !== lastUpdatedAt;
+      if (forceRender || isNewStatus || (isNewUpdate && data.status === "ready")) {
+        lastUpdatedAt = data.updated_at;
+        render(data.status, data);
+      }
+    } catch (e) {
+      console.warn("Supabase order fetch error:", e);
+    } finally {
+      isFetchingOrder = false;
+    }
+  }
+
   function initSupabase(order) {
+    activeOrder = order;
     listenBroadcastChannel(order);
 
     // إظهار شاشة الانتظار فوراً للعميل دون تأخير شبكة
     const local = readStore()[order] || {};
-    render(local.status || "preparing", local);
+    const initialLocalStatus = isTerminalStatus(local.status) ? "preparing" : (local.status || "preparing");
+    render(initialLocalStatus, isTerminalStatus(local.status) ? {} : local);
 
     try {
       sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
-      sb.from(CFG.TABLE).select("*").eq("order_number", order).maybeSingle().then(({ data }) => {
-        if (data && data.status) {
-          lastUpdatedAt = data.updated_at;
-          render(data.status, data);
-        }
-      });
-      sb.channel(CFG.CHANNEL)
-        .on("postgres_changes", { event: "*", schema: "public", table: CFG.TABLE }, (payload) => {
-          const row = payload.new || {};
-          if (String(row.order_number) === String(order) && row.status) {
-            lastUpdatedAt = row.updated_at;
-            render(row.status, row);
-          }
-        })
-        .subscribe();
-
-      // فحص دوري كل 1.2 ثانية كخط دفاع فوري وسريع لو انقطع الـ WebSocket في خلفية الموبايل
-      setInterval(() => {
-        if (!sb) return;
-        sb.from(CFG.TABLE).select("*").eq("order_number", order).maybeSingle().then(({ data }) => {
-          if (data && data.status) {
-            const isNewStatus = data.status !== currentStatus;
-            const isNewUpdate = data.updated_at && data.updated_at !== lastUpdatedAt;
-            if (isNewStatus || (isNewUpdate && data.status === "ready")) {
-              lastUpdatedAt = data.updated_at;
-              render(data.status, data);
+      realtimeChannel = sb
+        .channel(CFG.CHANNEL)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: CFG.TABLE,
+            filter: "order_number=eq." + order,
+          },
+          (payload) => {
+            if (isTerminal) return;
+            const row = payload.new || {};
+            if (String(row.order_number) === String(order) && row.status) {
+              lastUpdatedAt = row.updated_at;
+              render(row.status, row);
             }
           }
+        )
+        .subscribe((status) => {
+          if (isTerminal) return;
+          if (status === "SUBSCRIBED") {
+            realtimeConnected = true;
+            stopFallbackPolling();
+          } else if (status === "CHANNEL_ERROR" || status === "CLOSED" || status === "TIMED_OUT") {
+            realtimeConnected = false;
+            startFallbackPolling(order);
+          }
         });
-      }, 1200);
+
+      fetchOrderFromSupabase(order, true);
     } catch (e) {
       console.warn("Supabase init error, falling back to local:", e);
       initLocal(order);
@@ -238,12 +337,18 @@
 
   /* ---------- وضع التشغيل المحلي والـ Fallback ---------- */
   function initLocal(order) {
+    activeOrder = order;
     const s = readStore();
     const current = s[order] || {};
     render(current.status || "preparing", current);
     listenBroadcastChannel(order);
 
-    setInterval(() => {
+    if (localPollTimer !== null) clearInterval(localPollTimer);
+    localPollTimer = setInterval(() => {
+      if (isTerminal) {
+        cleanupTerminalState();
+        return;
+      }
       const store = readStore();
       const st = store[order] ? store[order].status : "preparing";
       if (st !== currentStatus) render(st, store[order]);
@@ -284,7 +389,8 @@
     currentStatus = status;
 
     // 1. حالة تم الاستلام (Done)
-    if (status === "done" || status === "picked_up") {
+    if (isTerminalStatus(status)) {
+      cleanupTerminalState();
       closeHowModal();
       trackWrapper.hidden = true;
       readyWrapper.hidden = true;
