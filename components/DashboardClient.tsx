@@ -403,14 +403,22 @@ export default function DashboardClient() {
 
             {/* Item notes / Customer name input */}
             <div className="mt-4 space-y-2">
+              <label htmlFor="dashboard-order-items" className="sr-only">
+                تفاصيل الطلب
+              </label>
               <input
+                id="dashboard-order-items"
                 type="text"
                 value={itemsValue}
                 onChange={(e) => setItemsValue(e.target.value)}
                 placeholder="تفاصيل الطلب (مثال: 2 تركي زيادة، 1 كابتشينو)"
                 className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs text-white placeholder-white/40 focus:border-[#B5FF14] focus:outline-none"
               />
+              <label htmlFor="dashboard-customer-name" className="sr-only">
+                اسم العميل (اختياري)
+              </label>
               <input
+                id="dashboard-customer-name"
                 type="text"
                 value={nameValue}
                 onChange={(e) => setNameValue(e.target.value)}
