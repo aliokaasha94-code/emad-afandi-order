@@ -549,6 +549,13 @@
 
   if (nameInput) {
     nameInput.addEventListener("change", () => saveCustomerName(nameInput.value));
+    nameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.keyCode === 13) {
+        e.preventDefault();
+        saveCustomerName(nameInput.value);
+        nameInput.blur();
+      }
+    });
   }
 
   if ($("goBtn")) {

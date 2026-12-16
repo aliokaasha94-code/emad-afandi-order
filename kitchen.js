@@ -365,7 +365,7 @@
           : '') +
         '<div class="row">' +
         primaryBtn +
-        '<button class="btn btn-red" data-a="done"><span data-ic="check"></span>تم التسليم</button>' +
+        '<button class="btn btn-green" data-a="done"><span data-ic="check"></span>تم التسليم</button>' +
         "</div>";
 
       card.querySelector('[data-a="ready"]')?.addEventListener("click", () => setStatus(order, "ready"));
