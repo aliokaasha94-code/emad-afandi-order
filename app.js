@@ -558,11 +558,96 @@
     });
   }
 
+  function normalizeDigits(str) {
+    const ar = "٠١٢٣٤٥٦٧٨٩";
+    return String(str || "")
+      .replace(/[٠-٩]/g, (d) => ar.indexOf(d))
+      .replace(/\D/g, "")
+      .trim();
+  }
+
+  async function submitReceiptOrder() {
+    const inp = $("orderInput");
+    const btn = $("goBtn");
+    const v = normalizeDigits(inp ? inp.value : "");
+    if (!v) {
+      if (inp) inp.focus();
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "جاري تسجيل طلب #" + v + "...";
+    }
+
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    let shouldCreate = true;
+
+    if (useSupabase()) {
+      try {
+        const client = sb || window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+        const { data: existing } = await client
+          .from(CFG.TABLE)
+          .select("status")
+          .eq("order_number", v)
+          .maybeSingle();
+
+        if (existing && existing.status && existing.status !== "done") {
+          shouldCreate = false;
+        }
+
+        if (shouldCreate) {
+          await client.from(CFG.TABLE).upsert(
+            {
+              order_number: v,
+              status: "preparing",
+              on_way: false,
+              name: "",
+              phone: "",
+              items: "",
+              created_at: nowIso,
+              updated_at: nowIso
+            },
+            { onConflict: "order_number" }
+          );
+        }
+      } catch (e) {}
+    }
+
+    if (shouldCreate && CFG.STATS_API_URL) {
+      try {
+        await Promise.race([
+          fetch(CFG.STATS_API_URL + "/log/create", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ order_number: v, created_at: nowIso }),
+            keepalive: true
+          }),
+          new Promise((r) => setTimeout(r, 1500))
+        ]);
+      } catch (e) {}
+    }
+
+    if (shouldCreate) {
+      const s = readStore();
+      s[v] = { status: "preparing", on_way: false, name: "", createdAt: nowMs, updatedAt: nowMs };
+      writeStore(s);
+      bcPost({ order: v, status: "preparing", ts: nowMs });
+    }
+
+    location.search = "?order=" + encodeURIComponent(v);
+  }
+
   if ($("goBtn")) {
-    $("goBtn").addEventListener("click", () => {
-      const v = $("orderInput").value.trim();
-      if (!v) return;
-      location.search = "?order=" + encodeURIComponent(v);
+    $("goBtn").addEventListener("click", submitReceiptOrder);
+  }
+  if ($("orderInput")) {
+    $("orderInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.keyCode === 13) {
+        e.preventDefault();
+        submitReceiptOrder();
+      }
     });
   }
 
