@@ -1120,3 +1120,12 @@ dialog.modal-overlay::backdrop {
   white-space: nowrap;
   border: 0;
 }
+
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea,
+  .name-input {
+    font-size: 16px;
+  }
+}
