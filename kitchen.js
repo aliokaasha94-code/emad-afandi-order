@@ -5,6 +5,11 @@
 (function () {
   "use strict";
 
+  // منع التكبير/التصغير (Pinch Zoom) على آيباد الكاشير أثناء التبديل بين التطبيقات مع السماح بالتبديل بالـ 4 أصابع عادي
+  ["gesturestart", "gesturechange", "gestureend"].forEach((ev) => {
+    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  });
+
   const CFG = window.EMAD_CONFIG || {};
   const $ = (id) => document.getElementById(id);
   const ordersEl = $("orders");
@@ -102,47 +107,11 @@
     }
   });
 
-  /* ---------- بوابة الـ PIN ---------- */
-  const inputs = [$("p0"), $("p1"), $("p2"), $("p3")];
-  inputs.forEach((inp, i) => {
-    inp.addEventListener("input", () => {
-      inp.value = inp.value.replace(/\D/g, "").slice(0, 1);
-      if (inp.value && i < 3) inputs[i + 1].focus();
-    });
-    inp.addEventListener("keydown", (e) => {
-      if (e.key === "Backspace" && !inp.value && i > 0) inputs[i - 1].focus();
-      if (e.key === "Enter") $("pinBtn").click();
-    });
-  });
-
-  function unlock() {
-    $("pinCard").hidden = true;
-    const mb = $("mainBox");
-    mb.hidden = false;
-    mb.style.display = "flex";
-    try {
-      sessionStorage.setItem("emad_kitchen_ok", "1");
-    } catch {}
-    boot();
-  }
-
-  $("pinBtn").addEventListener("click", () => {
-    const pin = inputs.map((x) => x.value).join("");
-    if (pin === (CFG.KITCHEN_PIN || "1919")) {
-      $("pinErr").textContent = "";
-      unlock();
-    } else {
-      $("pinErr").textContent = "PIN غير صحيح، حاول مرة أخرى";
-      inputs.forEach((x) => (x.value = ""));
-      inputs[0].focus();
-    }
-  });
-
-  try {
-    if (sessionStorage.getItem("emad_kitchen_ok") === "1") unlock();
-    else inputs[0].focus();
-  } catch {
-    inputs[0].focus();
+  /* ---------- دخول مباشر على شاشة التشغيل ---------- */
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => boot());
+  } else {
+    setTimeout(() => boot(), 0);
   }
 
   /* ---------- المخزن والتزامن ---------- */
@@ -275,7 +244,14 @@
     render();
   }
 
-  async function setStatus(order, status, recall) {
+  function getCallCounts() {
+    try { return JSON.parse(localStorage.getItem("emad_call_counts_v1") || "{}"); } catch { return {}; }
+  }
+  function saveCallCounts(map) {
+    try { localStorage.setItem("emad_call_counts_v1", JSON.stringify(map)); } catch {}
+  }
+
+  async function setStatus(order, status, recall, finalStatus) {
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
 
@@ -283,7 +259,15 @@
       notifiedOnWay.delete(order);
     }
 
-    // 1. تحديث Supabase السحابي
+    const counts = getCallCounts();
+    if (status === "ready") {
+      counts[order] = recall ? (counts[order] || 1) + 1 : 1;
+    } else if (status === "done") {
+      delete counts[order];
+    }
+    saveCallCounts(counts);
+
+    // 1. تحديث Supabase السحابي للأوردرات الحية
     if (useSupabase() && sb) {
       try {
         const updatePayload = {
@@ -299,7 +283,21 @@
       }
     }
 
-    // 2. تحديث التخزين المحلي والذاكرة المحلية وإرسال البث اللحظي دائماً
+    // 2. تسجيل وقت الجاهزية / إعادة النداء / التسليم أو لم يستلم في Cloudflare D1
+    if (CFG.STATS_API_URL && (status === "ready" || status === "done")) {
+      const endpoint = status === "ready" ? "/log/ready" : "/log/done";
+      const bodyPayload = status === "ready"
+        ? { order_number: order, ready_at: nowIso, recall: !!recall }
+        : { order_number: order, done_at: nowIso, final_status: finalStatus || "done" };
+      fetch(CFG.STATS_API_URL + endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+        keepalive: true
+      }).catch(() => {});
+    }
+
+    // 3. تحديث التخزين المحلي والذاكرة المحلية وإرسال البث اللحظي دائماً
     const s = readStore();
     if (!s[order]) s[order] = { createdAt: nowMs };
     s[order].status = status;
@@ -387,7 +385,8 @@
   /* ---------- رسم الواجهة (Render Board) ---------- */
   function render() {
     const keys = Object.keys(cache).sort((a, b) => cache[a].createdAt - cache[b].createdAt);
-    const sig = keys.map((k) => k + ":" + cache[k].status + ":" + cache[k].on_way + ":" + (cache[k].name || "")).join("|");
+    const counts = getCallCounts();
+    const sig = keys.map((k) => k + ":" + cache[k].status + ":" + cache[k].on_way + ":" + (cache[k].name || "") + ":" + (counts[k] || 0)).join("|");
     if (sig === lastSig) return;
     lastSig = sig;
 
@@ -397,8 +396,10 @@
     if (!keys.length) {
       ordersEl.innerHTML =
         '<div class="card" style="grid-column:1/-1; text-align:center; padding:42px 20px;">' +
-        '<p class="hint" style="font-size:16px; margin:0;">مفيش طلبات حالياً.. أول ما عميل يمسح الكود هيظهر رقمه هنا تلقائياً</p>' +
+        '<div style="font-size:30px; color:var(--gold); margin-bottom:10px; opacity:0.85;"><span data-ic="coffee"></span></div>' +
+        '<p class="hint" style="font-size:16px; margin:0;">في انتظار الطلبات...</p>' +
         '</div>';
+      if (window.EmadIcons) window.EmadIcons.hydrate(ordersEl);
       return;
     }
 
@@ -406,6 +407,8 @@
       const o = cache[order];
       const isReady = o.status === "ready";
       const isOnWay = Boolean(o.on_way);
+      const callCount = isReady ? (counts[order] || 1) : 0;
+      const isNoShowReady = isReady && callCount >= 5;
 
       // صامت تماماً بدون أي صوت على شاشة الكاشير حتى لا يقطع ساوند سيستم الكافيه
       if (isOnWay && !notifiedOnWay.has(order)) {
@@ -415,6 +418,12 @@
       const card = document.createElement("div");
       card.className = "order-card" + (isReady ? " is-ready" : "");
       card.dataset.order = order;
+
+      const primaryBtn = !isReady
+        ? '<button class="btn btn-gold" data-a="ready"><span data-ic="bell"></span>جاهز للاستلام</button>'
+        : isNoShowReady
+          ? '<button class="btn btn-red" data-a="noshow" style="background:rgba(229,72,77,0.22);color:#fca5a5;border:1px solid rgba(229,72,77,0.55);"><span data-ic="close"></span>لم يستلم</button>'
+          : '<button class="btn btn-gold" data-a="recall"><span data-ic="refresh"></span>إعادة النداء (' + callCount + '/5)</button>';
 
       card.innerHTML =
         '<div style="display:inline-block; padding:4px 12px; border-radius:99px; font-size:12px; font-weight:800; margin-bottom:8px; ' +
@@ -429,14 +438,13 @@
           ? '<div class="on-way-alert"><span data-ic="walk"></span>العميل في الطريق للاستلام الآن!</div>'
           : '') +
         '<div class="row">' +
-        (isReady
-          ? '<button class="btn btn-gold" data-a="recall"><span data-ic="refresh"></span>إعادة النداء</button>'
-          : '<button class="btn btn-gold" data-a="ready"><span data-ic="bell"></span>جاهز للاستلام</button>') +
-        '<button class="btn btn-red" data-a="done"><span data-ic="check"></span>تم التسليم</button>' +
+        primaryBtn +
+        '<button class="btn btn-green" data-a="done"><span data-ic="check"></span>تم التسليم</button>' +
         "</div>";
 
       card.querySelector('[data-a="ready"]')?.addEventListener("click", () => setStatus(order, "ready"));
       card.querySelector('[data-a="recall"]')?.addEventListener("click", () => setStatus(order, "ready", true));
+      card.querySelector('[data-a="noshow"]')?.addEventListener("click", () => setStatus(order, "done", false, "no_show"));
       card.querySelector('[data-a="done"]').addEventListener("click", () => setStatus(order, "done"));
 
       ordersEl.appendChild(card);
@@ -445,8 +453,9 @@
     if (window.EmadIcons) window.EmadIcons.hydrate(ordersEl);
   }
 
-  // تحديث عدادات الوقت كل ثانية
+  // تحديث عدادات الوقت كل ثانية (فقط لو الشاشة ظاهرة لتوفير البطارية)
   setInterval(() => {
+    if (document.hidden) return;
     document.querySelectorAll(".timer[data-t]").forEach((el) => {
       el.innerHTML = '<span class="livedot"></span>' + fmt(Date.now() - Number(el.dataset.t));
     });

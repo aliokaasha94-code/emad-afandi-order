@@ -1,0 +1,12 @@
+name = "emad-afandi-order"
+pages_build_output_dir = "."
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "emad-afandi-logs"
+database_id = "d70cdded-3e07-4ddc-abcd-4bc3bfeecfa1"
+
+[vars]
+STATS_PIN = "2026"

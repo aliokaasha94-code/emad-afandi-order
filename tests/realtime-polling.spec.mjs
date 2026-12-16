@@ -633,12 +633,6 @@ try {
     );
 
     await page.goto(`${baseUrl}/kitchen.html`, { waitUntil: 'domcontentloaded' });
-    // Unlock PIN 1919
-    await page.fill('#p0', '1');
-    await page.fill('#p1', '9');
-    await page.fill('#p2', '1');
-    await page.fill('#p3', '9');
-    await page.click('#pinBtn');
     await sleep(80);
 
     // Verify initial select projection + limit + scoped Realtime listeners
@@ -792,12 +786,7 @@ try {
       })
     );
     await page.goto(`${baseUrl}/kitchen.html`, { waitUntil: 'domcontentloaded' });
-    await page.fill('#p0', '1');
-    await page.fill('#p1', '9');
-    await page.fill('#p2', '1');
-    await page.fill('#p3', '9');
-    await page.click('#pinBtn');
-    await sleep(60);
+    await sleep(80);
 
     const branchCheck = await page.evaluate(() => ({
       eqFilters: window.__MOCK_SB__.selects[0]?.eqFilters || [],
@@ -876,11 +865,6 @@ try {
       })
     );
     await kitchenPage.goto(`${baseUrl}/kitchen.html`, { waitUntil: 'domcontentloaded' });
-    await kitchenPage.fill('#p0', '1');
-    await kitchenPage.fill('#p1', '9');
-    await kitchenPage.fill('#p2', '1');
-    await kitchenPage.fill('#p3', '9');
-    await kitchenPage.click('#pinBtn');
 
     // Allow initial load + SUBSCRIBED handshake to settle
     await sleep(200);

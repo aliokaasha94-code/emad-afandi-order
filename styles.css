@@ -28,6 +28,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+input, textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -35,12 +40,19 @@
 html {
   height: 100%;
   overflow-x: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-y;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
   min-height: 100dvh;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
   background: var(--bg);
   color: var(--cream);
   font-family: "Noto Kufi Arabic", "Outfit", system-ui, sans-serif;
@@ -107,14 +119,10 @@ body::after {
 }
 
 .brand-logo {
-  width: 106px;
-  height: 106px;
-  padding: 10px;
-  background: #000;
+  width: 150px;
+  height: auto;
   object-fit: contain;
-  border-radius: 50%;
-  border: 2px solid rgba(212, 175, 55, 0.7);
-  box-shadow: 0 8px 32px rgba(212, 175, 55, 0.22);
+  filter: drop-shadow(0 10px 26px rgba(212, 175, 55, 0.25));
   animation: floaty 5s ease-in-out infinite;
 }
 
@@ -453,30 +461,13 @@ body.is-ready .wrap {
 }
 
 body.is-ready .brand-logo {
-  width: 78px;
-  height: 78px;
-  padding: 7px;
+  width: 112px;
+  height: auto;
 }
 body.is-ready .brand .sub {
   font-size: 13px;
   margin-top: 2px;
 }
-/* وميض رفيع على حواف الشاشة فقط عند الجاهزية كحل احتياطي لو الموبايل صامت */
-body.is-ready:not(.is-silenced)::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 50;
-  box-shadow: inset 0 0 0 2.5px rgba(242, 213, 126, 0.85), inset 0 0 12px rgba(212, 175, 55, 0.28);
-  animation: readyBeacon 1.4s ease-in-out infinite;
-}
-
-@keyframes readyBeacon {
-  0%, 100% { opacity: 0.25; }
-  50% { opacity: 0.95; }
-}
-
 .ready-title {
   font-size: clamp(2.0rem, 8.5vw, 2.7rem);
   font-weight: 900;
