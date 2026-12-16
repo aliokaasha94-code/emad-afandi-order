@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { playPagerChime, startChimeLoop, stopChimeLoop, unlockAudio, vibrate } from "@/lib/sound";
+import { AppDialog, Dialog } from "@/components/AppDialog";
 
 type Status = "received" | "preparing" | "ready" | "picked_up" | "cancelled";
 
@@ -447,78 +448,86 @@ export default function TrackClient({ token }: { token: string }) {
       {/* ------------------------------------------------------------- */}
       {/* ONBOARDING MODAL / BOTTOM SHEET (Image 3)                     */}
       {/* ------------------------------------------------------------- */}
-      {showHow ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm p-0 sm:items-center sm:p-4 animate-in fade-in duration-300">
-          <div className="w-full max-w-md rounded-t-[36px] sm:rounded-[36px] bg-[#F9F8F3] p-6 shadow-2xl">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-4">
-              <button
-                onClick={() => setShowHow(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-black/5 text-lg font-bold hover:bg-black/10"
-              >
-                ✕
-              </button>
-              <span className="text-xs font-bold text-[#727B83]">
-                {lang === "ar" ? "عماد أفندي" : "Emad Afandi"}
-              </span>
+      <AppDialog
+        open={showHow}
+        onOpenChange={setShowHow}
+        title={lang === "ar" ? "هيك بيشتغل النظام" : "How It Works"}
+        srOnlyTitle
+        dir={lang === "ar" ? "rtl" : "ltr"}
+        overlayClassName="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300"
+        contentClassName="fixed bottom-0 left-1/2 z-50 w-full max-w-md -translate-x-1/2 rounded-t-[36px] bg-[#F9F8F3] p-6 shadow-2xl outline-none sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[36px]"
+      >
+        {/* Modal Header */}
+        <div className="flex items-center justify-between pb-4">
+          <Dialog.Close asChild>
+            <button
+              type="button"
+              aria-label={lang === "ar" ? "إغلاق" : "Close"}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-black/5 text-lg font-bold hover:bg-black/10"
+            >
+              ✕
+            </button>
+          </Dialog.Close>
+          <span className="text-xs font-bold text-[#727B83]">
+            {lang === "ar" ? "عماد أفندي" : "Emad Afandi"}
+          </span>
+        </div>
+
+        {/* Modal Title */}
+        <h2 aria-hidden="true" className="mt-2 text-center font-cairo text-2xl font-black text-[#14171A]">
+          {lang === "ar" ? "هيك بيشتغل النظام" : "How It Works"}
+        </h2>
+
+        {/* 3 Illustrated Step Cards */}
+        <div className="mt-6 grid grid-cols-3 gap-2">
+          {/* Card 1 */}
+          <div className="flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-sm border border-[#E9E7DF]">
+            <div className="relative flex h-14 w-12 items-center justify-center rounded-xl border-2 border-[#14171A] bg-white">
+              <span className="font-outfit text-sm font-bold">1</span>
             </div>
+            <span className="mt-2 font-cairo text-xs font-bold text-[#14171A]">
+              {lang === "ar" ? "هذا رقم طلبك" : "Your number"}
+            </span>
+          </div>
 
-            {/* Modal Title */}
-            <h2 className="mt-2 text-center font-cairo text-2xl font-black text-[#14171A]">
-              {lang === "ar" ? "هيك بيشتغل النظام" : "How It Works"}
-            </h2>
-
-            {/* 3 Illustrated Step Cards */}
-            <div className="mt-6 grid grid-cols-3 gap-2">
-              {/* Card 1 */}
-              <div className="flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-sm border border-[#E9E7DF]">
-                <div className="relative flex h-14 w-12 items-center justify-center rounded-xl border-2 border-[#14171A] bg-white">
-                  <span className="font-outfit text-sm font-bold">1</span>
-                </div>
-                <span className="mt-2 font-cairo text-xs font-bold text-[#14171A]">
-                  {lang === "ar" ? "هذا رقم طلبك" : "Your number"}
-                </span>
-              </div>
-
-              {/* Card 2 */}
-              <div className="flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-sm border border-[#E9E7DF]">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#B5FF14]/30 text-2xl">
-                  ♨️
-                </div>
-                <span className="mt-2 font-cairo text-xs font-bold text-[#14171A]">
-                  {lang === "ar" ? "المحل بحضّر طلبك" : "Preparing"}
-                </span>
-              </div>
-
-              {/* Card 3 */}
-              <div className="flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-sm border border-[#E9E7DF]">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#B5FF14] text-2xl animate-pulse">
-                  🔔
-                </div>
-                <span className="mt-2 font-cairo text-xs font-bold text-[#14171A]">
-                  {lang === "ar" ? "جوالك برنّ لما يجهز" : "Phone rings"}
-                </span>
-              </div>
+          {/* Card 2 */}
+          <div className="flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-sm border border-[#E9E7DF]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#B5FF14]/30 text-2xl">
+              ♨️
             </div>
+            <span className="mt-2 font-cairo text-xs font-bold text-[#14171A]">
+              {lang === "ar" ? "المحل بحضّر طلبك" : "Preparing"}
+            </span>
+          </div>
 
-            {/* Modal Action Button */}
-            <div className="mt-8 text-center">
-              <button
-                onClick={handleOnboardingDismiss}
-                className="flex w-full items-center justify-center gap-3 rounded-full bg-[#121517] py-4 font-cairo text-lg font-black text-white shadow-xl hover:bg-black active:scale-95"
-              >
-                <span className="text-[#B5FF14]">🔔</span>
-                <span>{lang === "ar" ? "تمام، رنّلي لما يجهز" : "Got it, ring me!"}</span>
-              </button>
-              <p className="mt-3 text-xs text-[#727B83]">
-                {lang === "ar"
-                  ? "بعدها رح يسألك المتصفح: اضغط «سماح»"
-                  : "Then browser will ask: click 'Allow'"}
-              </p>
+          {/* Card 3 */}
+          <div className="flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-sm border border-[#E9E7DF]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#B5FF14] text-2xl animate-pulse">
+              🔔
             </div>
+            <span className="mt-2 font-cairo text-xs font-bold text-[#14171A]">
+              {lang === "ar" ? "جوالك برنّ لما يجهز" : "Phone rings"}
+            </span>
           </div>
         </div>
-      ) : null}
+
+        {/* Modal Action Button */}
+        <div className="mt-8 text-center">
+          <button
+            type="button"
+            onClick={handleOnboardingDismiss}
+            className="flex w-full items-center justify-center gap-3 rounded-full bg-[#121517] py-4 font-cairo text-lg font-black text-white shadow-xl hover:bg-black active:scale-95"
+          >
+            <span className="text-[#B5FF14]">🔔</span>
+            <span>{lang === "ar" ? "تمام، رنّلي لما يجهز" : "Got it, ring me!"}</span>
+          </button>
+          <p className="mt-3 text-xs text-[#727B83]">
+            {lang === "ar"
+              ? "بعدها رح يسألك المتصفح: اضغط «سماح»"
+              : "Then browser will ask: click 'Allow'"}
+          </p>
+        </div>
+      </AppDialog>
     </main>
   );
 }

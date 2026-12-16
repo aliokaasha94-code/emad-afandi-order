@@ -592,14 +592,28 @@ body.is-ready:not(.is-silenced)::after {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.78);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
   z-index: 1000;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   transition: opacity 0.3s ease;
+}
+dialog.modal-overlay:not([open]) {
+  display: none;
+}
+dialog.modal-overlay::backdrop {
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 @media (min-width: 540px) {
   .modal-overlay {

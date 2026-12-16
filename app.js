@@ -24,6 +24,24 @@
   const howClose = $("howClose");
   const howCardOrderNo = $("howCardOrderNo");
 
+  function openHowModal() {
+    if (!howModal) return;
+    if (typeof howModal.showModal === "function") {
+      if (!howModal.open) howModal.showModal();
+    } else {
+      howModal.hidden = false;
+    }
+  }
+
+  function closeHowModal() {
+    if (!howModal) return;
+    if (typeof howModal.close === "function") {
+      if (howModal.open) howModal.close();
+    } else {
+      howModal.hidden = true;
+    }
+  }
+
   let bellOn = true;
   let alertSilenced = false;
   let currentStatus = "preparing";
@@ -267,7 +285,7 @@
 
     // 1. حالة تم الاستلام (Done)
     if (status === "done" || status === "picked_up") {
-      if (howModal) howModal.hidden = true;
+      closeHowModal();
       trackWrapper.hidden = true;
       readyWrapper.hidden = true;
       doneCard.hidden = false;
@@ -281,7 +299,7 @@
 
     // 2. حالة الطلب جاهز (Ready)
     if (status === "ready") {
-      if (howModal) howModal.hidden = true;
+      closeHowModal();
       trackWrapper.hidden = true;
       readyWrapper.hidden = false;
       document.body.classList.add("is-ready");
@@ -324,9 +342,9 @@
     if (howCardOrderNo) howCardOrderNo.textContent = "#" + orderNo;
     const isUnlocked = window.EmadSound && window.EmadSound.isUnlocked();
     if (!isUnlocked && howModal) {
-      howModal.hidden = false;
+      openHowModal();
     } else if (howModal) {
-      howModal.hidden = true;
+      closeHowModal();
     }
     document.title = "طلبك قيد التحضير #" + orderNo + " - عماد أفندي";
     requestWakeLock();
@@ -490,7 +508,7 @@
         await Notification.requestPermission();
       } catch (err) {}
     }
-    if (howModal) howModal.hidden = true;
+    closeHowModal();
     updateArmedUI();
   }
 
@@ -498,9 +516,18 @@
   if (howClose) howClose.addEventListener("click", (e) => {
     if (e) e.stopPropagation();
     if (window.EmadSound) window.EmadSound.unlockAudio();
-    if (howModal) howModal.hidden = true;
+    closeHowModal();
     updateArmedUI();
   });
+  if (howModal) {
+    howModal.addEventListener("click", (e) => {
+      if (e.target === howModal) {
+        if (window.EmadSound) window.EmadSound.unlockAudio();
+        closeHowModal();
+        updateArmedUI();
+      }
+    });
+  }
 
   if ($("notifyCard")) {
     $("notifyCard").addEventListener("click", (e) => {
