@@ -1104,3 +1104,28 @@ dialog.modal-overlay::backdrop {
   border-color: rgba(46, 204, 113, 0.5);
   color: #8bf0b2;
 }
+
+.pin-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+  width: 100%;
+}
+.pin-fieldset legend {
+  padding: 0;
+  margin: 0 auto;
+  width: 100%;
+  text-align: center;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

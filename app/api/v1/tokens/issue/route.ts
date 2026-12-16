@@ -3,8 +3,12 @@ import QRCode from "qrcode";
 import { IssueTokenSchema } from "@/lib/validation";
 import { createOrder } from "@/lib/store";
 import { newOrderNumber, shortId, signOrderToken } from "@/lib/token";
+import { requireStaffAuth } from "@/lib/staff-auth";
 
 export async function POST(req: NextRequest) {
+  const authError = requireStaffAuth(req);
+  if (authError) return authError;
+
   try {
     const body = await req.json().catch(() => ({}));
     const parsed = IssueTokenSchema.safeParse(body);
@@ -39,9 +43,10 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const { token_hash: _tokenHash, ...order } = row;
     return NextResponse.json({
       ok: true,
-      order: row,
+      order,
       token,
       trackUrl,
       qrDataUrl,

@@ -25,3 +25,7 @@ export const UpdateCustomerSchema = z.object({
   name: z.string().max(80).optional(),
   phone: z.string().max(30).optional(),
 });
+
+export const StaffLoginSchema = z.object({
+  passcode: z.string().min(1).max(128),
+});

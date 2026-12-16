@@ -85,7 +85,7 @@
 
     <!-- 1. إدخال الرقم يدوياً لو مفيش ?order= في الرابط -->
     <section class="card" id="enterCard" hidden>
-      <p class="status-text warm" style="font-weight:800; font-size:18px;">اكتب رقم الأوردر اللي على الريسيت</p>
+      <label for="orderInput" class="status-text warm" style="display:block; font-weight:800; font-size:18px;">اكتب رقم الأوردر اللي على الريسيت</label>
       <div style="height:12px"></div>
       <input class="order-input" id="orderInput" inputmode="numeric" placeholder="24" />
       <div style="height:14px"></div>
@@ -146,6 +146,7 @@
 
       <!-- حقل اسم العميل الاختياري -->
       <div class="name-input-wrap">
+        <label for="nameInput" class="sr-only">اسمك (اختياري)</label>
         <input class="name-input" id="nameInput" placeholder="اسمك (اختياري)" autocomplete="off" autocorrect="off" spellcheck="false" />
       </div>
 
