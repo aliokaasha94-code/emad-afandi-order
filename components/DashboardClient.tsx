@@ -30,6 +30,10 @@ export default function DashboardClient() {
   const [localIp, setLocalIp] = useState("192.168.0.28:3000");
   const [copiedLink, setCopiedLink] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [authState, setAuthState] = useState<"checking" | "authenticated" | "unauthenticated">("checking");
+  const [passcode, setPasscode] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
 
   // Detect current hostname
   useEffect(() => {
@@ -57,8 +61,15 @@ export default function DashboardClient() {
           const res = await fetch("/api/v1/branches/active?branch=emad-kafrelsheikh", {
             cache: "no-store",
           });
+          if (res.status === 401) {
+            setAuthState("unauthenticated");
+            setOrders([]);
+            pendingRefreshRef.current = false;
+            break;
+          }
           const data = await res.json();
           if (data.ok) {
+            setAuthState("authenticated");
             setOrders(data.orders);
           }
         } catch {
@@ -70,9 +81,14 @@ export default function DashboardClient() {
     }
   }, []);
 
-  // Poll orders every 3 seconds only while on the kitchen board tab
+  // Initial session check on mount
   useEffect(() => {
-    if (activeTab !== "board") {
+    void loadOrders();
+  }, [loadOrders]);
+
+  // Poll orders every 3 seconds only while authenticated and on the kitchen board tab
+  useEffect(() => {
+    if (authState !== "authenticated" || activeTab !== "board") {
       return;
     }
     if (!document.hidden) {
@@ -93,7 +109,53 @@ export default function DashboardClient() {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [activeTab, loadOrders]);
+  }, [authState, activeTab, loadOrders]);
+
+  // Staff Sign-In
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = passcode.trim();
+    if (!clean) {
+      setAuthError("يرجى إدخال رمز مرور الموظفين");
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await fetch("/api/v1/staff/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode: clean }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setPasscode("");
+        setAuthError(null);
+        setAuthState("authenticated");
+        await loadOrders(true);
+      } else {
+        setAuthError(data.error || "رمز المرور غير صحيح");
+      }
+    } catch {
+      setAuthError("تعذر الاتصال بالخادم، حاول مرة أخرى");
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  // Staff Sign-Out
+  async function handleLogout() {
+    try {
+      await fetch("/api/v1/staff/logout", { method: "POST" });
+    } catch {
+      // ignore network errors on logout
+    }
+    setOrders([]);
+    setLastOrder(null);
+    setPasscode("");
+    setAuthError(null);
+    setAuthState("unauthenticated");
+  }
 
   // Create Order
   async function handleCreateOrder(num?: string) {
@@ -110,6 +172,11 @@ export default function DashboardClient() {
           branchSlug: "emad-kafrelsheikh",
         }),
       });
+      if (res.status === 401) {
+        setAuthState("unauthenticated");
+        setAuthError("انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى");
+        return;
+      }
       const data = await res.json();
       if (data.ok) {
         setLastOrder({
@@ -147,6 +214,12 @@ export default function DashboardClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId, to }),
       });
+      if (res.status === 401) {
+        setAuthState("unauthenticated");
+        setAuthError("انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى");
+        setOrders([]);
+        return;
+      }
       const data = await res.json();
       if (data.ok) {
         if (to === "ready" && soundEnabled) {
@@ -179,6 +252,74 @@ export default function DashboardClient() {
     else if (digit === "B") setPadValue((prev) => prev.slice(0, -1));
     else if (padValue.length < 5) setPadValue((prev) => prev + digit);
   };
+
+  if (authState === "checking") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#121517] px-6 text-white">
+        <div className="text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#B5FF14] text-2xl font-bold text-[#121517]">
+            ☕
+          </div>
+          <p className="mt-4 font-cairo text-sm font-bold text-white/70">جاري التحقق من جلسة الموظف...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState === "unauthenticated") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#121517] px-6 py-12 text-white">
+        <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#16191D] p-8 shadow-2xl">
+          <div className="flex flex-col items-center text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#B5FF14] text-2xl font-bold text-[#121517]">
+              🔒
+            </div>
+            <h1 className="mt-4 font-cairo text-2xl font-black text-white">
+              تسجيل دخول فريق العمل
+            </h1>
+            <p className="mt-1 text-xs text-white/60">
+              فرع كفر الشيخ • أدخل رمز المرور لفتح شاشة الكاشير والمطبخ
+            </p>
+          </div>
+
+          <form onSubmit={handleLogin} className="mt-6 space-y-4">
+            <div>
+              <label htmlFor="staff-passcode" className="mb-2 block font-cairo text-xs font-bold text-white/80">
+                رمز مرور الفرع
+              </label>
+              <input
+                id="staff-passcode"
+                type="password"
+                autoComplete="current-password"
+                autoFocus
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+                placeholder="أدخل رمز المرور"
+                className="w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-3.5 text-center font-outfit text-lg tracking-widest text-white placeholder-white/30 focus:border-[#B5FF14] focus:outline-none"
+              />
+            </div>
+
+            {authError ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-center font-cairo text-xs font-bold text-red-300"
+              >
+                {authError}
+              </div>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full rounded-2xl bg-[#B5FF14] py-3.5 font-cairo text-base font-black text-[#121517] shadow-lg transition hover:bg-[#A3EA0B] active:scale-95 disabled:opacity-50"
+            >
+              {authLoading ? "جاري التحقق..." : "دخول إلى لوحة التحكم"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#121517] text-white">
@@ -242,6 +383,13 @@ export default function DashboardClient() {
               }`}
             >
               📱 شاشة الكاونتر
+            </button>
+            <button
+              onClick={handleLogout}
+              className="rounded-xl px-3 py-2 font-cairo text-xs font-bold text-white/60 transition hover:bg-red-500/15 hover:text-red-300"
+              title="تسجيل الخروج"
+            >
+              خروج ⏻
             </button>
           </div>
         </div>
