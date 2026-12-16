@@ -134,6 +134,7 @@ try {
   totalViolations += await runAxe(page, 'emad-afandi-order: Next.js /');
 
   await page.goto(`${nextBaseUrl}/dashboard`, { waitUntil: 'networkidle' });
+  await page.locator('#staff-passcode').waitFor({ state: 'visible', timeout: 10000 });
   totalViolations += await runAxe(page, 'emad-afandi-order: Next.js /dashboard');
 } finally {
   await browser.close();

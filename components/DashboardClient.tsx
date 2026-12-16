@@ -62,6 +62,7 @@ export default function DashboardClient() {
             cache: "no-store",
           });
           if (res.status === 401) {
+            await res.text().catch(() => "");
             setAuthState("unauthenticated");
             setOrders([]);
             pendingRefreshRef.current = false;
@@ -146,7 +147,8 @@ export default function DashboardClient() {
   // Staff Sign-Out
   async function handleLogout() {
     try {
-      await fetch("/api/v1/staff/logout", { method: "POST" });
+      const res = await fetch("/api/v1/staff/logout", { method: "POST" });
+      await res.text().catch(() => "");
     } catch {
       // ignore network errors on logout
     }
@@ -173,6 +175,7 @@ export default function DashboardClient() {
         }),
       });
       if (res.status === 401) {
+        await res.text().catch(() => "");
         setAuthState("unauthenticated");
         setAuthError("انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى");
         return;
@@ -215,6 +218,7 @@ export default function DashboardClient() {
         body: JSON.stringify({ orderId, to }),
       });
       if (res.status === 401) {
+        await res.text().catch(() => "");
         setAuthState("unauthenticated");
         setAuthError("انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى");
         setOrders([]);
