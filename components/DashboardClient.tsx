@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { playPagerChime, unlockAudio } from "@/lib/sound";
 
 interface Order {
@@ -42,38 +42,74 @@ export default function DashboardClient() {
     }
   }, []);
 
+  const inFlightRef = useRef(false);
+  const pendingRefreshRef = useRef(false);
+
   // 1. Fetch Active Orders
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (forceRefresh = false) => {
+    if (inFlightRef.current) {
+      if (forceRefresh) {
+        pendingRefreshRef.current = true;
+      }
+      return;
+    }
+    inFlightRef.current = true;
     try {
-      const res = await fetch("/api/v1/branches/active?branch=emad-kafrelsheikh", {
-        cache: "no-store",
-      });
-      if (res.status === 401) {
-        setAuthState("unauthenticated");
-        setOrders([]);
-        return;
-      }
-      const data = await res.json();
-      if (data.ok) {
-        setAuthState("authenticated");
-        setOrders(data.orders);
-      }
-    } catch {
-      // keep existing
+      do {
+        pendingRefreshRef.current = false;
+        try {
+          const res = await fetch("/api/v1/branches/active?branch=emad-kafrelsheikh", {
+            cache: "no-store",
+          });
+          if (res.status === 401) {
+            setAuthState("unauthenticated");
+            setOrders([]);
+            pendingRefreshRef.current = false;
+            break;
+          }
+          const data = await res.json();
+          if (data.ok) {
+            setAuthState("authenticated");
+            setOrders(data.orders);
+          }
+        } catch {
+          // keep existing
+        }
+      } while (pendingRefreshRef.current);
+    } finally {
+      inFlightRef.current = false;
     }
   }, []);
 
   // Initial session check on mount
   useEffect(() => {
-    loadOrders();
+    void loadOrders();
   }, [loadOrders]);
 
-  // Poll orders every 3 seconds while authenticated
+  // Poll orders every 3 seconds only while authenticated and on the kitchen board tab
   useEffect(() => {
-    if (authState !== "authenticated") return;
-    const interval = setInterval(loadOrders, 3000);
-    return () => clearInterval(interval);
-  }, [authState, loadOrders]);
+    if (authState !== "authenticated" || activeTab !== "board") {
+      return;
+    }
+    if (!document.hidden) {
+      void loadOrders();
+    }
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        void loadOrders();
+      }
+    }, 3000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        void loadOrders();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [authState, activeTab, loadOrders]);
 
   // Staff Sign-In
   async function handleLogin(e: React.FormEvent) {
@@ -96,7 +132,7 @@ export default function DashboardClient() {
         setPasscode("");
         setAuthError(null);
         setAuthState("authenticated");
-        await loadOrders();
+        await loadOrders(true);
       } else {
         setAuthError(data.error || "رمز المرور غير صحيح");
       }
@@ -156,7 +192,7 @@ export default function DashboardClient() {
           unlockAudio();
           playPagerChime();
         }
-        loadOrders();
+        void loadOrders(true);
       } else {
         alert(`فشل إنشاء الطلب: ${data.error}`);
       }
@@ -190,12 +226,12 @@ export default function DashboardClient() {
           unlockAudio();
           playPagerChime();
         }
-        loadOrders();
+        void loadOrders(true);
       } else {
-        loadOrders();
+        void loadOrders(true);
       }
     } catch {
-      loadOrders();
+      void loadOrders(true);
     }
   }
 
@@ -384,7 +420,7 @@ export default function DashboardClient() {
                 {soundEnabled ? "🔊 صوت التنبيه مفعّل" : "🔇 الصوت مكتوم"}
               </button>
               <button
-                onClick={loadOrders}
+                onClick={() => void loadOrders(true)}
                 className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10"
               >
                 تحديث الآن ⟳

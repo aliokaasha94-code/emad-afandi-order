@@ -25,9 +25,16 @@ export default function TrackClient({ token }: { token: string }) {
   const [onWaySent, setOnWaySent] = useState(false);
   const [soundTested, setSoundTested] = useState(false);
   const wasReady = useRef(false);
+  const hasHydratedNameRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const saveNameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestNameRef = useRef("");
+  const lastSavedNameRef = useRef("");
 
   // 1. Fetch Order Status
   const fetchStatus = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     try {
       const res = await fetch(`/api/v1/orders/status?token=${encodeURIComponent(token)}`, {
         cache: "no-store",
@@ -35,7 +42,10 @@ export default function TrackClient({ token }: { token: string }) {
       const data = (await res.json()) as Snapshot;
       if (data.ok) {
         setSnap(data);
-        if (data.customer_name && !customerName) {
+        if (data.customer_name && !hasHydratedNameRef.current) {
+          hasHydratedNameRef.current = true;
+          latestNameRef.current = data.customer_name;
+          lastSavedNameRef.current = data.customer_name;
           setCustomerName(data.customer_name);
         }
         if (data.customer_on_way) {
@@ -57,18 +67,38 @@ export default function TrackClient({ token }: { token: string }) {
       }
     } catch {
       // offline / keep last state
+    } finally {
+      inFlightRef.current = false;
     }
-  }, [token, customerName]);
+  }, [token]);
 
-  // Poll status every 2.5 seconds
+  const isTerminal =
+    snap !== null &&
+    (!snap.ok || snap.status === "picked_up" || snap.status === "cancelled");
+
+  // Poll status every 2.5 seconds while order is active
   useEffect(() => {
-    fetchStatus();
-    const interval = setInterval(fetchStatus, 2500);
+    if (isTerminal) {
+      return;
+    }
+    void fetchStatus();
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        void fetchStatus();
+      }
+    }, 2500);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        void fetchStatus();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       stopChimeLoop();
     };
-  }, [fetchStatus]);
+  }, [fetchStatus, isTerminal]);
 
   // Check if first-time user needs the onboarding modal
   useEffect(() => {
@@ -126,18 +156,56 @@ export default function TrackClient({ token }: { token: string }) {
     }
   };
 
-  // Save customer name
-  const handleSaveName = async (val: string) => {
-    setCustomerName(val);
-    try {
-      await fetch("/api/v1/orders/update-info", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, name: val }),
-      });
-    } catch {
-      // ignore
+  const persistName = useCallback(
+    async (val: string) => {
+      if (val === lastSavedNameRef.current) return;
+      const previousSaved = lastSavedNameRef.current;
+      lastSavedNameRef.current = val;
+      try {
+        await fetch("/api/v1/orders/update-info", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, name: val }),
+        });
+      } catch {
+        if (lastSavedNameRef.current === val) {
+          lastSavedNameRef.current = previousSaved;
+        }
+      }
+    },
+    [token]
+  );
+
+  const flushSaveName = useCallback(() => {
+    if (saveNameTimerRef.current) {
+      clearTimeout(saveNameTimerRef.current);
+      saveNameTimerRef.current = null;
     }
+    void persistName(latestNameRef.current);
+  }, [persistName]);
+
+  // Clean up pending debounced name save on unmount
+  useEffect(() => {
+    return () => {
+      if (saveNameTimerRef.current) {
+        clearTimeout(saveNameTimerRef.current);
+        saveNameTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Save customer name (debounced)
+  const handleSaveName = (val: string) => {
+    hasHydratedNameRef.current = true;
+    latestNameRef.current = val;
+    setCustomerName(val);
+    if (saveNameTimerRef.current) {
+      clearTimeout(saveNameTimerRef.current);
+    }
+    saveNameTimerRef.current = setTimeout(() => {
+      saveNameTimerRef.current = null;
+      void persistName(latestNameRef.current);
+    }, 400);
   };
 
   if (!snap) {
@@ -431,6 +499,12 @@ export default function TrackClient({ token }: { token: string }) {
             type="text"
             value={customerName}
             onChange={(e) => handleSaveName(e.target.value)}
+            onBlur={flushSaveName}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                flushSaveName();
+              }
+            }}
             placeholder={lang === "ar" ? "✏️ اسمك (اختياري)" : "✏️ Your Name (Optional)"}
             className="w-full rounded-2xl border border-transparent bg-white/70 px-4 py-3 text-center text-sm font-medium text-[#14171A] placeholder-[#727B83] shadow-sm focus:border-[#14171A] focus:bg-white focus:outline-none"
           />
