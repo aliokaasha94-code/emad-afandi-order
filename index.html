@@ -194,11 +194,11 @@
   </main>
 
   <!-- نافذة الشرح الترحيبية على طريقة ناديني (Nadeeni-Style Bottom Sheet) -->
-  <div class="modal-overlay" id="howModal" hidden>
+  <dialog class="modal-overlay" id="howModal" aria-labelledby="howModalTitle">
     <div class="modal-content">
-      <button class="modal-close" id="howClose" aria-label="إغلاق"><span data-ic="close"></span></button>
+      <button type="button" class="modal-close" id="howClose" aria-label="إغلاق"><span data-ic="close"></span></button>
 
-      <div class="modal-title font-head">كده بيشتغل المنادي</div>
+      <h2 class="modal-title font-head" id="howModalTitle">كده بيشتغل المنادي</h2>
 
       <div class="how-cards-grid">
         <!-- كارت 1: رقم حضرتك -->
@@ -259,7 +259,7 @@
 
       <p class="modal-subhint">بعدها هيسألك المتصفح: اضغط «سماح»</p>
     </div>
-  </div>
+  </dialog>
 
   <script src="config.js"></script>
   <script src="icons.js"></script>
