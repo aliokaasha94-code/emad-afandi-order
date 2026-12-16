@@ -53,14 +53,37 @@ function loadFromFile() {
   }
 }
 
-function saveToFile() {
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let isWriting = false;
+let pendingWrite = false;
+
+async function flushToFile() {
+  if (isWriting) {
+    pendingWrite = true;
+    return;
+  }
+  isWriting = true;
   try {
     ensureDataDir();
     const list = Array.from(mem.values());
-    fs.writeFileSync(DATA_FILE, JSON.stringify(list, null, 2), "utf-8");
+    await fs.promises.writeFile(DATA_FILE, JSON.stringify(list, null, 2), "utf-8");
   } catch {
     // ignore
+  } finally {
+    isWriting = false;
+    if (pendingWrite) {
+      pendingWrite = false;
+      void flushToFile();
+    }
   }
+}
+
+function saveToFile() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    void flushToFile();
+  }, 150);
 }
 
 // Initial load

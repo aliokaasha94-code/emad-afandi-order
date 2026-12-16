@@ -18,8 +18,20 @@ export const NEXT_STATUS: Record<OrderStatus, OrderStatus | null> = {
   cancelled: null,
 };
 
+let devFallbackSecret: string | null = null;
+
 function getSecret(): string {
-  return process.env.QR_SECRET ?? "emad-effendi-order-ready-secret-key-32chars-min";
+  const secret = process.env.QR_SECRET || process.env.STAFF_AUTH_SECRET;
+  if (secret && secret.trim().length >= 16) {
+    return secret.trim();
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("QR_SECRET environment variable is not configured");
+  }
+  if (!devFallbackSecret) {
+    devFallbackSecret = randomBytes(32).toString("hex");
+  }
+  return devFallbackSecret;
 }
 
 function b64urlEncode(buf: Buffer): string {
@@ -43,21 +55,18 @@ export function signOrderToken(orderId: string, ttlSeconds = 4 * 3600): string {
 
 export function verifyOrderToken(token: string): { orderId: string; exp: number } | null {
   try {
+    if (!token || typeof token !== "string") return null;
     const parts = token.split(".");
-    if (parts.length === 2) {
-      const [pB64, sB64] = parts;
-      const expected = createHmac("sha256", getSecret()).update(pB64).digest();
-      const got = b64urlDecode(sB64);
-      if (got.length === expected.length && timingSafeEqual(got, expected)) {
-        const payload = JSON.parse(b64urlDecode(pB64).toString("utf8")) as { oid: string; exp: number };
-        if (payload.oid && payload.exp && payload.exp * 1000 >= Date.now()) {
-          return { orderId: payload.oid, exp: payload.exp };
-        }
-      }
+    if (parts.length !== 2) return null;
+    const [pB64, sB64] = parts;
+    const expected = createHmac("sha256", getSecret()).update(pB64).digest();
+    const got = b64urlDecode(sB64);
+    if (got.length !== expected.length || !timingSafeEqual(got, expected)) {
+      return null;
     }
-    // Fallback: Support direct order IDs or numbers (e.g. /t/1 or /t/24)
-    if (token && token.length <= 64) {
-      return { orderId: token, exp: Math.floor(Date.now() / 1000) + 14400 };
+    const payload = JSON.parse(b64urlDecode(pB64).toString("utf8")) as { oid: string; exp: number };
+    if (payload.oid && payload.exp && payload.exp * 1000 >= Date.now()) {
+      return { orderId: payload.oid, exp: payload.exp };
     }
     return null;
   } catch {
