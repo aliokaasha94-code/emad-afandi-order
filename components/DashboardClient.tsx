@@ -403,7 +403,7 @@ export default function DashboardClient() {
       {/* TAB 1: KITCHEN DISPLAY BOARD (KDS)                            */}
       {/* ------------------------------------------------------------- */}
       {activeTab === "board" ? (
-        <main className="mx-auto max-w-7xl p-6">
+        <div className="mx-auto max-w-7xl p-6">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <span className="font-cairo text-2xl font-black">الطلبات النشطة</span>
@@ -441,7 +441,7 @@ export default function DashboardClient() {
           {orders.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/5 py-20 text-center">
               <div className="text-5xl">☕</div>
-              <h3 className="mt-4 font-cairo text-xl font-bold text-white/80">مفيش طلبات نشطة حالياً</h3>
+              <h2 className="mt-4 font-cairo text-xl font-bold text-white/80">مفيش طلبات نشطة حالياً</h2>
               <p className="mt-2 text-sm text-white/50">الدنيا رايقة.. اضغط على &quot;+ أوردر جديد&quot; لبدء تسجيل الطلبات.</p>
               <button
                 onClick={() => setActiveTab("numpad")}
@@ -564,14 +564,14 @@ export default function DashboardClient() {
               })}
             </div>
           )}
-        </main>
+        </div>
       ) : null}
 
       {/* ------------------------------------------------------------- */}
       {/* TAB 2: NUMPAD FAST ENTRY (الكاشير السريع)                      */}
       {/* ------------------------------------------------------------- */}
       {activeTab === "numpad" ? (
-        <main className="mx-auto max-w-md p-6">
+        <div className="mx-auto max-w-md p-6">
           <div className="rounded-3xl border border-white/10 bg-[#16191D] p-6 shadow-2xl">
             <h2 className="text-center font-cairo text-xl font-black text-white">
               إدخال رقم الطلب (الكاشير)
@@ -679,10 +679,10 @@ export default function DashboardClient() {
 
               {/* Thermal Receipt Print layout */}
               <div className="print-only hidden text-black text-center font-mono">
-                <h1 style={{ fontSize: "28px", fontWeight: "bold" }}>عماد أفندي</h1>
+                <p style={{ fontSize: "28px", fontWeight: "bold" }}>عماد أفندي</p>
                 <p style={{ fontSize: "14px" }}>كفر الشيخ • قهوتك على مزاجك</p>
                 <hr style={{ margin: "8px 0" }} />
-                <h2 style={{ fontSize: "40px", fontWeight: "900" }}>#{lastOrder.order_number}</h2>
+                <p style={{ fontSize: "40px", fontWeight: "900" }}>#{lastOrder.order_number}</p>
                 {lastOrder.items ? <p style={{ fontSize: "14px" }}>{lastOrder.items}</p> : null}
                 <hr style={{ margin: "8px 0" }} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -691,14 +691,14 @@ export default function DashboardClient() {
               </div>
             </div>
           ) : null}
-        </main>
+        </div>
       ) : null}
 
       {/* ------------------------------------------------------------- */}
       {/* TAB 3: CUSTOMER FACING COUNTER DISPLAY (شاشة الكاونتر)        */}
       {/* ------------------------------------------------------------- */}
       {activeTab === "counter" ? (
-        <main className="flex min-h-[85vh] flex-col items-center justify-center p-6 text-center">
+        <div className="flex min-h-[85vh] flex-col items-center justify-center p-6 text-center">
           <div className="w-full max-w-md rounded-[36px] border border-white/10 bg-[#16191D] p-8 shadow-2xl">
             <div className="flex items-center justify-center gap-2">
               <span className="font-cairo text-2xl font-black text-white">عماد أفندي</span>
@@ -730,7 +730,7 @@ export default function DashboardClient() {
               </div>
             )}
           </div>
-        </main>
+        </div>
       ) : null}
     </div>
   );

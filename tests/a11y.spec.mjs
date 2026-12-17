@@ -54,9 +54,24 @@ async function waitForUrl(url, timeoutMs = 20000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
+const AXE_RULES = [
+  'label',
+  'select-name',
+  'form-field-multiple-labels',
+  'aria-input-field-name',
+  'bypass',
+  'region',
+  'landmark-one-main',
+  'landmark-no-duplicate-main',
+  'page-has-heading-one',
+  'heading-order',
+  'th-has-data-cells',
+  'scope-attr-valid'
+];
+
 async function runAxe(page, label) {
   const results = await new AxeBuilder({ page })
-    .withRules(['label', 'select-name', 'form-field-multiple-labels', 'aria-input-field-name'])
+    .withRules(AXE_RULES)
     .analyze();
   if (results.violations.length > 0) {
     console.error(`[FAIL] ${label} had ${results.violations.length} axe violation(s):`);
@@ -72,12 +87,37 @@ async function runAxe(page, label) {
   return 0;
 }
 
+async function verifySkipLink(page, label) {
+  await page.evaluate(() => {
+    document.body.setAttribute('tabindex', '-1');
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+  });
+  await page.keyboard.press('Tab');
+  const isSkipFocused = await page.evaluate(() => {
+    const active = document.activeElement;
+    return Boolean(active && active.matches('a.skip-link[href="#main-content"]'));
+  });
+  if (!isSkipFocused) {
+    console.error(`[FAIL] ${label}: first Tab did not focus a.skip-link[href="#main-content"]`);
+    return 1;
+  }
+  await page.keyboard.press('Enter');
+  const mainFocused = await page.evaluate(() => document.activeElement?.id === 'main-content');
+  if (!mainFocused) {
+    console.error(`[FAIL] ${label}: activating skip link did not move focus to #main-content`);
+    return 1;
+  }
+  console.log(`[PASS] ${label}: skip link focuses #main-content`);
+  return 0;
+}
+
 const { server: staticServer, baseUrl: staticBaseUrl } = await startStaticServer(rootDir);
 const nextPort = 3219;
 const nextProc = spawn(
   process.execPath,
   [path.join(rootDir, 'node_modules', 'next', 'dist', 'bin', 'next'), 'start', '-p', String(nextPort), '-H', '127.0.0.1'],
-  { cwd: rootDir, stdio: 'pipe' }
+  { cwd: rootDir, stdio: 'ignore' }
 );
 
 const browser = await chromium.launch({
@@ -91,11 +131,26 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
 
+  // Prevent external font/CDN timeouts in offline or restricted CI environments
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost') || url.startsWith('data:')) {
+      return route.continue();
+    }
+    return route.abort();
+  });
+
   // 1. Static kitchen.html
   await page.goto(`${staticBaseUrl}/kitchen.html`, { waitUntil: 'domcontentloaded' });
+  totalViolations += await verifySkipLink(page, 'emad-afandi-order: kitchen.html');
   totalViolations += await runAxe(page, 'emad-afandi-order: kitchen.html');
 
-  // Verify PIN fieldset/legend and per-digit labels
+  // 2. Static stats.html (PIN gate + unlocked stats table)
+  await page.goto(`${staticBaseUrl}/stats.html`, { waitUntil: 'domcontentloaded' });
+  totalViolations += await verifySkipLink(page, 'emad-afandi-order: stats.html');
+  totalViolations += await runAxe(page, 'emad-afandi-order: stats.html (PIN gate)');
+
+  // Verify PIN fieldset/legend and per-digit labels on stats.html
   const pinCheck = await page.evaluate(() => {
     const ids = ['p0', 'p1', 'p2', 'p3'];
     const fs = document.querySelector('#p0')?.closest('fieldset');
@@ -108,40 +163,65 @@ try {
     };
   });
   if (!pinCheck.hasFieldset || !pinCheck.hasLegend || pinCheck.missingLabels.length > 0) {
-    console.error('[FAIL] Kitchen PIN fieldset/label check failed:', pinCheck);
+    console.error('[FAIL] Stats PIN fieldset/label check failed:', pinCheck);
     totalViolations += 1;
   } else {
-    console.log('[PASS] Kitchen PIN inputs wrapped in <fieldset>/<legend> with 4 per-digit labels');
+    console.log('[PASS] Stats PIN inputs wrapped in <fieldset>/<legend> with 4 per-digit labels');
   }
 
-  // 2. Static index.html (both enterCard and trackWrapper visible)
+  // Reveal stats table and verify caption + 6 scoped th cells
+  await page.evaluate(() => {
+    document.getElementById('pinCard')?.setAttribute('hidden', '');
+    document.getElementById('statsBox')?.removeAttribute('hidden');
+  });
+  const tableCheck = await page.evaluate(() => {
+    const table = document.querySelector('table.log-table');
+    const caption = table?.querySelector('caption')?.textContent?.trim();
+    const ths = [...(table?.querySelectorAll('thead th') || [])];
+    const scopedCount = ths.filter((th) => th.getAttribute('scope') === 'col').length;
+    return { hasCaption: Boolean(caption), totalTh: ths.length, scopedCount };
+  });
+  if (!tableCheck.hasCaption || tableCheck.totalTh !== 6 || tableCheck.scopedCount !== 6) {
+    console.error('[FAIL] stats.html table caption/scope check failed:', tableCheck);
+    totalViolations += 1;
+  } else {
+    console.log('[PASS] stats.html table has <caption> and 6 <th scope="col"> cells');
+  }
+  totalViolations += await runAxe(page, 'emad-afandi-order: stats.html (table view)');
+
+  // 3. Static index.html (both enterCard and trackWrapper visible)
   await page.goto(`${staticBaseUrl}/index.html`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
     document.getElementById('enterCard')?.removeAttribute('hidden');
     document.getElementById('trackWrapper')?.removeAttribute('hidden');
   });
+  totalViolations += await verifySkipLink(page, 'emad-afandi-order: index.html');
   totalViolations += await runAxe(page, 'emad-afandi-order: index.html');
 
-  // 3. Static take.html
+  // 4. Static take.html
   await page.goto(`${staticBaseUrl}/take.html`, { waitUntil: 'domcontentloaded' });
   totalViolations += await runAxe(page, 'emad-afandi-order: take.html');
 
-  // 4. Next.js rendered routes (/ and /dashboard)
+  // 5. Next.js rendered routes (/ and /dashboard)
   const nextBaseUrl = `http://127.0.0.1:${nextPort}`;
   await waitForUrl(nextBaseUrl);
 
-  await page.goto(`${nextBaseUrl}/`, { waitUntil: 'networkidle' });
+  await page.goto(`${nextBaseUrl}/`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#main-content').waitFor({ state: 'visible', timeout: 10000 });
+  totalViolations += await verifySkipLink(page, 'emad-afandi-order: Next.js /');
   totalViolations += await runAxe(page, 'emad-afandi-order: Next.js /');
 
-  await page.goto(`${nextBaseUrl}/dashboard`, { waitUntil: 'networkidle' });
+  await page.goto(`${nextBaseUrl}/dashboard`, { waitUntil: 'domcontentloaded' });
   await page.locator('#staff-passcode').waitFor({ state: 'visible', timeout: 10000 });
+  totalViolations += await verifySkipLink(page, 'emad-afandi-order: Next.js /dashboard');
   totalViolations += await runAxe(page, 'emad-afandi-order: Next.js /dashboard');
 } finally {
   await browser.close();
   staticServer.close();
-  nextProc.kill('SIGTERM');
+  nextProc.kill('SIGKILL');
 }
 
 if (totalViolations > 0) {
   process.exit(1);
 }
+process.exit(0);
