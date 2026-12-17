@@ -14,3 +14,4 @@ CREATE TABLE IF NOT EXISTS order_logs (
 
 CREATE INDEX IF NOT EXISTS idx_order_logs_created_at ON order_logs (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_order_logs_uuid ON order_logs (log_uuid);
+CREATE INDEX IF NOT EXISTS idx_order_logs_order_created ON order_logs (order_number, created_at DESC);
