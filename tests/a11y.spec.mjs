@@ -91,28 +91,9 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
 
-  // 1. Static kitchen.html
+  // 1. Static kitchen.html (PIN gate was removed in commit 120eb73 for direct iPad launch)
   await page.goto(`${staticBaseUrl}/kitchen.html`, { waitUntil: 'domcontentloaded' });
   totalViolations += await runAxe(page, 'emad-afandi-order: kitchen.html');
-
-  // Verify PIN fieldset/legend and per-digit labels
-  const pinCheck = await page.evaluate(() => {
-    const ids = ['p0', 'p1', 'p2', 'p3'];
-    const fs = document.querySelector('#p0')?.closest('fieldset');
-    const legend = fs?.querySelector(':scope > legend');
-    const missingLabels = ids.filter((id) => !document.querySelector(`label[for="${id}"]`)?.textContent.trim());
-    return {
-      hasFieldset: Boolean(fs),
-      hasLegend: Boolean(legend && legend.textContent.trim()),
-      missingLabels
-    };
-  });
-  if (!pinCheck.hasFieldset || !pinCheck.hasLegend || pinCheck.missingLabels.length > 0) {
-    console.error('[FAIL] Kitchen PIN fieldset/label check failed:', pinCheck);
-    totalViolations += 1;
-  } else {
-    console.log('[PASS] Kitchen PIN inputs wrapped in <fieldset>/<legend> with 4 per-digit labels');
-  }
 
   // 2. Static index.html (both enterCard and trackWrapper visible)
   await page.goto(`${staticBaseUrl}/index.html`, { waitUntil: 'domcontentloaded' });
