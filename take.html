@@ -5,12 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0A0A0A" />
   <title>عماد أفندي | تابع طلبك</title>
+  <link rel="stylesheet" href="styles.css" />
   <script>
     try { sessionStorage.setItem("emad_stay_home", "1"); } catch (e) {}
     location.replace("./");
   </script>
 </head>
 <body style="background:#0A0A0A;color:#fff;font-family:sans-serif;text-align:center;padding:40px;">
-  <p>جاري التحويل... <a href="./" style="color:#d4af37;">اضغط هنا</a></p>
+  <a class="skip-link" href="#main-content">تخطي إلى المحتوى الرئيسي</a>
+  <main id="main-content" tabindex="-1">
+    <h1 class="sr-only">عماد أفندي | تابع طلبك</h1>
+    <p>جاري التحويل... <a href="./" style="color:#d4af37;">اضغط هنا</a></p>
+  </main>
 </body>
 </html>

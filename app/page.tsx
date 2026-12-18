@@ -16,7 +16,11 @@ export default function Home() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-between bg-[#F9F8F3] px-6 py-12 text-[#14171A]">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex min-h-screen flex-col items-center justify-between bg-[#F9F8F3] px-6 py-12 text-[#14171A] focus:outline-none"
+    >
       <header className="flex flex-col items-center text-center">
         <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-[#14171A] text-3xl shadow-lg">
           ☕
