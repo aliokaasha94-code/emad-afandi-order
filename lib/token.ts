@@ -18,20 +18,16 @@ export const NEXT_STATUS: Record<OrderStatus, OrderStatus | null> = {
   cancelled: null,
 };
 
-let devFallbackSecret: string | null = null;
+const MIN_QR_SECRET_LENGTH = 32;
 
-function getSecret(): string {
-  const secret = process.env.QR_SECRET || process.env.STAFF_AUTH_SECRET;
-  if (secret && secret.trim().length >= 16) {
-    return secret.trim();
+export function getSecret(): string {
+  const secret = process.env.QR_SECRET?.trim();
+  if (!secret || secret.length < MIN_QR_SECRET_LENGTH) {
+    throw new Error(
+      `QR_SECRET environment variable must be set and at least ${MIN_QR_SECRET_LENGTH} characters long`
+    );
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("QR_SECRET environment variable is not configured");
-  }
-  if (!devFallbackSecret) {
-    devFallbackSecret = randomBytes(32).toString("hex");
-  }
-  return devFallbackSecret;
+  return secret;
 }
 
 function b64urlEncode(buf: Buffer): string {

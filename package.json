@@ -10,6 +10,7 @@
     "lint": "next lint",
     "lint:a11y": "eslint app components",
     "test:a11y": "node tests/a11y.spec.mjs",
+    "test:token": "node --test tests/token.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
