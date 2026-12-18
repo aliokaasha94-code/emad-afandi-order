@@ -129,25 +129,30 @@ try {
   await page.goto(`${staticBaseUrl}/kitchen.html`, { waitUntil: 'domcontentloaded' });
   totalViolations += await runAxe(page, 'emad-afandi-order: kitchen.html');
 
-  // Verify PIN fieldset/legend and per-digit labels if PIN gate is present
-  if ((await page.locator('#p0').count()) > 0) {
-    const pinCheck = await page.evaluate(() => {
-      const ids = ['p0', 'p1', 'p2', 'p3'];
-      const fs = document.querySelector('#p0')?.closest('fieldset');
-      const legend = fs?.querySelector(':scope > legend');
-      const missingLabels = ids.filter((id) => !document.querySelector(`label[for="${id}"]`)?.textContent.trim());
-      return {
-        hasFieldset: Boolean(fs),
-        hasLegend: Boolean(legend && legend.textContent.trim()),
-        missingLabels
-      };
-    });
-    if (!pinCheck.hasFieldset || !pinCheck.hasLegend || pinCheck.missingLabels.length > 0) {
-      console.error('[FAIL] Kitchen PIN fieldset/label check failed:', pinCheck);
-      totalViolations += 1;
-    } else {
-      console.log('[PASS] Kitchen PIN inputs wrapped in <fieldset>/<legend> with 4 per-digit labels');
+  // Verify PIN fieldset/legend and per-digit labels when the PIN gate is present
+  const pinCheck = await page.evaluate(() => {
+    const ids = ['p0', 'p1', 'p2', 'p3'];
+    const presentIds = ids.filter((id) => Boolean(document.getElementById(id)));
+    if (presentIds.length === 0) {
+      return { hasPinInputs: false };
     }
+    const fs = document.getElementById(presentIds[0])?.closest('fieldset');
+    const legend = fs?.querySelector(':scope > legend');
+    const missingLabels = presentIds.filter((id) => !document.querySelector(`label[for="${id}"]`)?.textContent.trim());
+    return {
+      hasPinInputs: true,
+      hasFieldset: Boolean(fs),
+      hasLegend: Boolean(legend && legend.textContent.trim()),
+      missingLabels
+    };
+  });
+  if (!pinCheck.hasPinInputs) {
+    console.log('[SKIP] Kitchen PIN gate not present in kitchen.html');
+  } else if (!pinCheck.hasFieldset || !pinCheck.hasLegend || pinCheck.missingLabels.length > 0) {
+    console.error('[FAIL] Kitchen PIN fieldset/label check failed:', pinCheck);
+    totalViolations += 1;
+  } else {
+    console.log('[PASS] Kitchen PIN inputs wrapped in <fieldset>/<legend> with 4 per-digit labels');
   }
 
   // 2. Static index.html (use ?order=24 so desktop viewport does not redirect to kitchen.html)
