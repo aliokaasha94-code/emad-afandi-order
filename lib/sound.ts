@@ -11,7 +11,7 @@ export function getAudioContext(): AudioContext | null {
       audioCtx = new AudioCtx();
     }
   }
-  if (audioCtx && audioCtx.state === "suspended") {
+  if (audioCtx && audioCtx.state !== "closed") {
     try {
       Promise.resolve(audioCtx.resume()).catch(() => {});
     } catch {
@@ -22,16 +22,7 @@ export function getAudioContext(): AudioContext | null {
 }
 
 export function unlockAudio(): boolean {
-  const ctx = getAudioContext();
-  if (!ctx) return false;
-  if (ctx.state === "suspended") {
-    try {
-      Promise.resolve(ctx.resume()).catch(() => {});
-    } catch {
-      // ignore
-    }
-  }
-  return true;
+  return getAudioContext() !== null;
 }
 
 function playTone(freq: number, startAt: number, duration: number) {
@@ -115,6 +106,10 @@ export function stopChimeLoop() {
   for (const osc of activeOscillators) {
     try {
       osc.stop();
+    } catch {
+      // ignore
+    }
+    try {
       osc.disconnect();
     } catch {
       // ignore

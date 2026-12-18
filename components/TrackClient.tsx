@@ -67,8 +67,10 @@ export default function TrackClient({ token }: { token: string }) {
           document.title = `🔔 طلبك جاهز #${data.order_number} - عماد أفندي`;
         }
         if (data.status !== "ready") {
-          wasReady.current = false;
-          stopChimeLoop();
+          if (wasReady.current) {
+            wasReady.current = false;
+            stopChimeLoop();
+          }
         }
       } else {
         setSnap(data);
@@ -286,16 +288,8 @@ export default function TrackClient({ token }: { token: string }) {
                   : "bg-black/10 text-[#121517] backdrop-blur-sm hover:bg-black/15"
               }`}
             >
-              <span aria-hidden="true">{isMuted ? "🔊" : "🔇"}</span>
-              <span>
-                {isMuted
-                  ? lang === "ar"
-                    ? "تشغيل الصوت"
-                    : "Play sound"
-                  : lang === "ar"
-                    ? "كتم الصوت"
-                    : "Mute sound"}
-              </span>
+              <span aria-hidden="true">{isMuted ? "🔇" : "🔊"}</span>
+              <span>{lang === "ar" ? "كتم الصوت" : "Mute sound"}</span>
             </button>
           </div>
           <div className="flex shrink-0 items-center gap-2">

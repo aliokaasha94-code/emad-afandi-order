@@ -174,13 +174,48 @@ try {
   const initialLog = await page.evaluate(() => window.__audioLog);
   assert.equal(initialLog.oscillators.length, 0, 'No chime should play while preparing');
 
+  // 1b. Manual "Test sound" while preparing must not be cut off or suspended by background 2.5s polls
+  const testSoundBtn = page.getByRole('button', { name: /جرّب الصوت/ });
+  await testSoundBtn.click();
+
+  const afterTestSoundLog = await page.evaluate(() => window.__audioLog);
+  assert.equal(afterTestSoundLog.oscillators.length, 4, 'Test sound should schedule 1 chime (4 oscillators)');
+  assert.equal(afterTestSoundLog.suspendCalls, 0, 'Test sound should not suspend AudioContext');
+  assert.equal(afterTestSoundLog.immediateStops, 0, 'Test sound should not stop oscillators immediately');
+
+  const pollsBeforePreparingWait = statusPolls;
+  await page.waitForTimeout(3200);
+  assert.ok(
+    statusPolls >= pollsBeforePreparingWait + 1,
+    `Expected at least 1 background poll while preparing, got ${statusPolls - pollsBeforePreparingWait}`
+  );
+
+  const afterPreparingPollLog = await page.evaluate(() => window.__audioLog);
+  assert.equal(
+    afterPreparingPollLog.suspendCalls,
+    0,
+    'Background polling while preparing must NOT suspend AudioContext'
+  );
+  assert.equal(
+    afterPreparingPollLog.immediateStops,
+    0,
+    'Background polling while preparing must NOT cut off active Test sound oscillators'
+  );
+  assert.notEqual(
+    afterPreparingPollLog.vibrateCalls[afterPreparingPollLog.vibrateCalls.length - 1],
+    0,
+    'Background polling while preparing must NOT cancel vibration via navigator.vibrate(0)'
+  );
+  console.log('[PASS] Background polling while preparing did not cut off Test sound or suspend AudioContext');
+
   // 2. Transition to "ready" and verify single chime under 3 seconds
+  const oscCountBeforeReady = afterPreparingPollLog.oscillators.length;
   currentStatus = 'ready';
   const muteBtn = page.locator('header button[aria-pressed]');
   await muteBtn.waitFor({ state: 'visible', timeout: 10000 });
 
   assert.equal(await muteBtn.getAttribute('aria-pressed'), 'false', 'Mute button should start unmuted');
-  assert.match(await muteBtn.innerText(), /كتم الصوت/, 'Arabic unmuted label should be shown');
+  assert.match(await muteBtn.innerText(), /كتم الصوت/, 'Arabic static mute label should be shown');
 
   // Wait across multiple 2.5s polling intervals (~6s) to verify no indefinite looping
   const pollsBeforeWait = statusPolls;
@@ -188,14 +223,15 @@ try {
   assert.ok(statusPolls >= pollsBeforeWait + 2, `Expected at least 2 polls while ready, got ${statusPolls - pollsBeforeWait}`);
 
   const readyLog = await page.evaluate(() => window.__audioLog);
+  const readyOscillators = readyLog.oscillators.slice(oscCountBeforeReady);
   // playPagerChime schedules 2 tones x 2 twin oscillators = 4 oscillators total
   assert.equal(
-    readyLog.oscillators.length,
+    readyOscillators.length,
     4,
-    `Expected exactly 1 chime (4 oscillators) after transition to ready and subsequent polls, got ${readyLog.oscillators.length}`
+    `Expected exactly 1 chime (4 oscillators) after transition to ready and subsequent polls, got ${readyOscillators.length}`
   );
-  const minStart = Math.min(...readyLog.oscillators.map((o) => o.startAt));
-  const maxStop = Math.max(...readyLog.oscillators.map((o) => o.stopAt));
+  const minStart = Math.min(...readyOscillators.map((o) => o.startAt));
+  const maxStop = Math.max(...readyOscillators.map((o) => o.stopAt));
   const chimeDuration = maxStop - minStart;
   assert.ok(
     chimeDuration > 0 && chimeDuration < 3.0,
@@ -221,7 +257,7 @@ try {
   await page.keyboard.press('Space');
 
   assert.equal(await muteBtn.getAttribute('aria-pressed'), 'true', 'Space should toggle mute button to aria-pressed="true"');
-  assert.match(await muteBtn.innerText(), /تشغيل الصوت/, 'Arabic muted label should be shown');
+  assert.match(await muteBtn.innerText(), /كتم الصوت/, 'Arabic mute label should remain static when muted');
   assert.equal(onWayCalls, 0, 'Muting with Space must NOT call /api/v1/orders/on-way');
 
   const mutedLog = await page.evaluate(() => window.__audioLog);
@@ -257,9 +293,9 @@ try {
   assert.equal(onWayCalls, 0, 'Polling while muted must NOT call /api/v1/orders/on-way');
   console.log('[PASS] Status polling preserved isMuted and did not restart muted audio');
 
-  // 5. Switch to English and verify bilingual labels
+  // 5. Switch to English and verify static bilingual label
   await page.locator('header button').first().click();
-  assert.match(await muteBtn.innerText(), /Play sound/, 'English muted label should be shown');
+  assert.match(await muteBtn.innerText(), /Mute sound/, 'English mute label should remain static when muted');
 
   // 6. Activate with Enter key — must resume AudioContext (unlockAudio) and replay a single chime
   const resumeBefore = afterMutedPollsLog.resumeCalls;
@@ -267,7 +303,7 @@ try {
   await page.keyboard.press('Enter');
 
   assert.equal(await muteBtn.getAttribute('aria-pressed'), 'false', 'Enter should toggle mute button back to aria-pressed="false"');
-  assert.match(await muteBtn.innerText(), /Mute sound/, 'English unmuted label should be shown');
+  assert.match(await muteBtn.innerText(), /Mute sound/, 'English mute label should remain static when unmuted');
   assert.equal(onWayCalls, 0, 'Unmuting/replaying with Enter must NOT call /api/v1/orders/on-way');
 
   const afterReplayLog = await page.evaluate(() => window.__audioLog);
