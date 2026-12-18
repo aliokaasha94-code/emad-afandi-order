@@ -153,16 +153,21 @@ try {
   // Verify PIN fieldset/legend and per-digit labels on stats.html
   const pinCheck = await page.evaluate(() => {
     const ids = ['p0', 'p1', 'p2', 'p3'];
-    const fs = document.querySelector('#p0')?.closest('fieldset');
+    const presentIds = ids.filter((id) => Boolean(document.getElementById(id)));
+    if (presentIds.length !== ids.length) {
+      return { hasPinInputs: false, presentIds };
+    }
+    const fs = document.getElementById(presentIds[0])?.closest('fieldset');
     const legend = fs?.querySelector(':scope > legend');
-    const missingLabels = ids.filter((id) => !document.querySelector(`label[for="${id}"]`)?.textContent.trim());
+    const missingLabels = presentIds.filter((id) => !document.querySelector(`label[for="${id}"]`)?.textContent.trim());
     return {
+      hasPinInputs: true,
       hasFieldset: Boolean(fs),
       hasLegend: Boolean(legend && legend.textContent.trim()),
       missingLabels
     };
   });
-  if (!pinCheck.hasFieldset || !pinCheck.hasLegend || pinCheck.missingLabels.length > 0) {
+  if (!pinCheck.hasPinInputs || !pinCheck.hasFieldset || !pinCheck.hasLegend || pinCheck.missingLabels.length > 0) {
     console.error('[FAIL] Stats PIN fieldset/label check failed:', pinCheck);
     totalViolations += 1;
   } else {
