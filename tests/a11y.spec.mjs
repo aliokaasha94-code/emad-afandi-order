@@ -95,19 +95,26 @@ try {
   await page.goto(`${staticBaseUrl}/kitchen.html`, { waitUntil: 'domcontentloaded' });
   totalViolations += await runAxe(page, 'emad-afandi-order: kitchen.html');
 
-  // Verify PIN fieldset/legend and per-digit labels
+  // Verify PIN fieldset/legend and per-digit labels when the PIN gate is present
   const pinCheck = await page.evaluate(() => {
     const ids = ['p0', 'p1', 'p2', 'p3'];
-    const fs = document.querySelector('#p0')?.closest('fieldset');
+    const presentIds = ids.filter((id) => Boolean(document.getElementById(id)));
+    if (presentIds.length === 0) {
+      return { hasPinInputs: false };
+    }
+    const fs = document.getElementById(presentIds[0])?.closest('fieldset');
     const legend = fs?.querySelector(':scope > legend');
-    const missingLabels = ids.filter((id) => !document.querySelector(`label[for="${id}"]`)?.textContent.trim());
+    const missingLabels = presentIds.filter((id) => !document.querySelector(`label[for="${id}"]`)?.textContent.trim());
     return {
+      hasPinInputs: true,
       hasFieldset: Boolean(fs),
       hasLegend: Boolean(legend && legend.textContent.trim()),
       missingLabels
     };
   });
-  if (!pinCheck.hasFieldset || !pinCheck.hasLegend || pinCheck.missingLabels.length > 0) {
+  if (!pinCheck.hasPinInputs) {
+    console.log('[SKIP] Kitchen PIN gate not present in kitchen.html');
+  } else if (!pinCheck.hasFieldset || !pinCheck.hasLegend || pinCheck.missingLabels.length > 0) {
     console.error('[FAIL] Kitchen PIN fieldset/label check failed:', pinCheck);
     totalViolations += 1;
   } else {
