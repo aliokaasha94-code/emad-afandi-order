@@ -14,12 +14,98 @@
   const $ = (id) => document.getElementById(id);
   const ordersEl = $("orders");
 
+  const KITCHEN_COLUMNS = "order_number,status,name,items,on_way,created_at,updated_at";
+
   let sb = null;
   let bc = null;
   let pad = "";
   let cache = {}; // order -> { status, name, items, on_way, createdAt, updatedAt }
   let lastSig = "";
   let notifiedOnWay = new Set();
+  let realtimeChannel = null;
+  let realtimeConnected = false;
+  let pollTimer = null;
+  let isRefreshing = false;
+
+  function isTerminalStatus(status) {
+    return status === "done" || status === "picked_up";
+  }
+
+  function rowToCacheEntry(r, existing) {
+    const prev = existing || {};
+    return {
+      status: r.status || prev.status || "preparing",
+      name: r.name !== undefined ? (r.name || "") : (prev.name || ""),
+      items: r.items !== undefined ? (r.items || "") : (prev.items || ""),
+      on_way: r.on_way !== undefined ? Boolean(r.on_way) : Boolean(prev.on_way),
+      createdAt: r.created_at ? new Date(r.created_at).getTime() : (prev.createdAt || Date.now()),
+      updatedAt: r.updated_at ? new Date(r.updated_at).getTime() : Date.now(),
+    };
+  }
+
+  function applyRealtimePayload(payload) {
+    if (!payload) return;
+    const eventType = payload.eventType || (payload.new && Object.keys(payload.new).length ? "UPDATE" : "DELETE");
+    if (eventType === "DELETE") {
+      const oldRow = payload.old || {};
+      const oldOrder = oldRow.order_number != null ? String(oldRow.order_number) : "";
+      if (oldOrder && Object.prototype.hasOwnProperty.call(cache, oldOrder)) {
+        delete cache[oldOrder];
+        notifiedOnWay.delete(oldOrder);
+        render();
+      }
+      return;
+    }
+
+    const row = payload.new || {};
+    const order = row.order_number != null ? String(row.order_number) : "";
+    if (!order) return;
+
+    if (isTerminalStatus(row.status)) {
+      if (Object.prototype.hasOwnProperty.call(cache, order)) {
+        delete cache[order];
+        notifiedOnWay.delete(order);
+        render();
+      }
+      return;
+    }
+
+    cache[order] = rowToCacheEntry(row, cache[order]);
+    render();
+  }
+
+  function stopFallbackPolling() {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function startFallbackPolling() {
+    if (!sb || realtimeConnected || document.hidden) return;
+    if (pollTimer !== null) return;
+    const intervalMs = Number(CFG.KITCHEN_FALLBACK_POLL_MS) > 0 ? Number(CFG.KITCHEN_FALLBACK_POLL_MS) : 4000;
+    pollTimer = setInterval(() => {
+      if (document.hidden || realtimeConnected) {
+        stopFallbackPolling();
+        return;
+      }
+      refresh();
+    }, intervalMs);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopFallbackPolling();
+      return;
+    }
+    if (document.visibilityState === "visible" && sb) {
+      refresh();
+      if (!realtimeConnected) {
+        startFallbackPolling();
+      }
+    }
+  });
 
   /* ---------- دخول مباشر على شاشة التشغيل ---------- */
   if (document.readyState === "loading") {
@@ -149,12 +235,13 @@
       updatedAt: nowMs,
       on_way: false,
       name: "",
+      items: "",
     };
     writeStore(s);
     cache[order] = s[order];
     notifiedOnWay.delete(order);
     bcPost({ order, status: "preparing", on_way: false, ts: nowMs });
-    await refresh();
+    render();
   }
 
   function getCallCounts() {
@@ -191,7 +278,6 @@
           updatePayload.on_way = false;
         }
         await sb.from(CFG.TABLE).update(updatePayload).eq("order_number", order);
-        await refresh();
       } catch (e) {
         console.warn("Supabase update error:", e);
       }
@@ -211,7 +297,7 @@
       }).catch(() => {});
     }
 
-    // 2. تحديث التخزين المحلي وإرسال البث اللحظي دائماً (يعمل فوراً بين التابات والشاشات)
+    // 3. تحديث التخزين المحلي والذاكرة المحلية وإرسال البث اللحظي دائماً
     const s = readStore();
     if (!s[order]) s[order] = { createdAt: nowMs };
     s[order].status = status;
@@ -220,29 +306,53 @@
       s[order].on_way = false;
     }
     writeStore(s);
-    cache[order] = s[order];
+
+    if (isTerminalStatus(status)) {
+      delete cache[order];
+      notifiedOnWay.delete(order);
+    } else {
+      const prev = cache[order] || s[order] || { createdAt: nowMs, name: "", items: "" };
+      cache[order] = {
+        status,
+        name: prev.name || "",
+        items: prev.items || "",
+        on_way: recall || status === "ready" ? false : Boolean(prev.on_way),
+        createdAt: prev.createdAt || nowMs,
+        updatedAt: nowMs,
+      };
+    }
 
     bcPost({ order, status, on_way: false, ts: nowMs, recall: !!recall });
-    if (!useSupabase()) render();
+    render();
   }
 
   async function refresh() {
     if (useSupabase() && sb) {
+      if (isRefreshing) return;
+      isRefreshing = true;
       try {
-        const { data } = await sb.from(CFG.TABLE).select("*").neq("status", "done").order("created_at", { ascending: true });
+        let query = sb
+          .from(CFG.TABLE)
+          .select(KITCHEN_COLUMNS)
+          .neq("status", "done")
+          .neq("status", "picked_up");
+        if (CFG.BRANCH_ID) {
+          query = query.eq("branch_id", CFG.BRANCH_ID);
+        }
+        const limit = Number(CFG.KITCHEN_QUERY_LIMIT) > 0 ? Number(CFG.KITCHEN_QUERY_LIMIT) : 100;
+        const { data, error } = await query
+          .order("created_at", { ascending: true })
+          .limit(limit);
+        if (error) return;
         cache = {};
         (data || []).forEach((r) => {
-          cache[r.order_number] = {
-            status: r.status,
-            name: r.name || "",
-            items: r.items || "",
-            log_id: r.log_id || null,
-            on_way: Boolean(r.on_way),
-            createdAt: new Date(r.created_at || Date.now()).getTime(),
-            updatedAt: new Date(r.updated_at || Date.now()).getTime(),
-          };
+          cache[r.order_number] = rowToCacheEntry(r);
         });
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Supabase refresh error:", e);
+      } finally {
+        isRefreshing = false;
+      }
     } else {
       const s = readStore();
       const now = Date.now();
@@ -252,7 +362,7 @@
           delete s[k];
           return;
         }
-        if (s[k].status !== "done") {
+        if (!isTerminalStatus(s[k].status)) {
           cache[k] = s[k];
         }
       });
@@ -388,27 +498,60 @@
 
     if (useSupabase() && window.supabase) {
       try {
-        let realtimeSubscribed = false;
         sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
         refresh();
-        sb.channel(CFG.CHANNEL)
-          .on("postgres_changes", { event: "*", schema: "public", table: CFG.TABLE }, () => refresh())
-          .subscribe((status) => {
-            realtimeSubscribed = status === "SUBSCRIBED";
-          });
-
-        // فحص احتياطي كل 10 ثواني مع Realtime (أو 3 ثواني لو الـ WebSocket مش متصل) ويتوقف في الخلفية
-        let lastPollAt = Date.now();
-        setInterval(() => {
-          if (document.hidden) return;
-          const interval = realtimeSubscribed ? 10000 : 3000;
-          if (Date.now() - lastPollAt < interval) return;
-          lastPollAt = Date.now();
-          refresh();
-        }, 1500);
-
-        document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState === "visible") refresh();
+        let ch = sb.channel(CFG.CHANNEL);
+        if (CFG.BRANCH_ID) {
+          ch = ch.on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: CFG.TABLE,
+              filter: "branch_id=eq." + CFG.BRANCH_ID,
+            },
+            applyRealtimePayload
+          );
+        } else {
+          ch = ch
+            .on(
+              "postgres_changes",
+              {
+                event: "*",
+                schema: "public",
+                table: CFG.TABLE,
+                filter: "status=in.(preparing,received,ready)",
+              },
+              applyRealtimePayload
+            )
+            .on(
+              "postgres_changes",
+              {
+                event: "UPDATE",
+                schema: "public",
+                table: CFG.TABLE,
+                filter: "status=in.(done,picked_up)",
+              },
+              applyRealtimePayload
+            )
+            .on(
+              "postgres_changes",
+              {
+                event: "DELETE",
+                schema: "public",
+                table: CFG.TABLE,
+              },
+              applyRealtimePayload
+            );
+        }
+        realtimeChannel = ch.subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            realtimeConnected = true;
+            stopFallbackPolling();
+          } else if (status === "CHANNEL_ERROR" || status === "CLOSED" || status === "TIMED_OUT") {
+            realtimeConnected = false;
+            startFallbackPolling();
+          }
         });
       } catch (e) {
         refresh();
@@ -434,4 +577,10 @@
       setInterval(refresh, CFG.POLL_MS || 2000);
     }
   }
+
+  window.EmadKitchen = {
+    addOrder,
+    setStatus,
+    refresh,
+  };
 })();
