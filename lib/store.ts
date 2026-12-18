@@ -15,37 +15,101 @@ export interface OrderRow {
   status: OrderStatus;
   created_at: string;
   ready_at: string | null;
+  completed_at?: string | null;
   token_hash: string | null;
 }
 
-const DATA_FILE = path.join(process.cwd(), "data", "orders.json");
+const DEFAULT_DATA_FILE = path.join(process.cwd(), "data", "orders.json");
+const SAVE_DEBOUNCE_MS = 250;
+const DEFAULT_TERMINAL_TTL_MS = 60 * 60 * 1000; // 60 minutes
+const PRUNE_THROTTLE_MS = 60 * 1000; // 1 minute
 
-function ensureDataDir() {
-  const dir = path.dirname(DATA_FILE);
-  if (!fs.existsSync(dir)) {
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-    } catch {
-      // ignore
-    }
-  }
+const TERMINAL_STATUSES = new Set<OrderStatus>(["picked_up", "cancelled"]);
+
+function getDataFile(): string {
+  return process.env.ORDER_STORE_FILE || DEFAULT_DATA_FILE;
 }
 
-// In-memory cache + file sync fallback
+function getTerminalTtlMs(): number {
+  const rawMs = process.env.ORDER_TTL_MS?.trim();
+  if (rawMs) {
+    const envMs = Number(rawMs);
+    if (Number.isFinite(envMs) && envMs >= 0) return envMs;
+  }
+  const rawMin = process.env.ORDER_TERMINAL_TTL_MINUTES?.trim();
+  if (rawMin) {
+    const envMin = Number(rawMin);
+    if (Number.isFinite(envMin) && envMin >= 0) return envMin * 60 * 1000;
+  }
+  return DEFAULT_TERMINAL_TTL_MS;
+}
+
+export function useSupabase(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+}
+
+// In-memory cache + local file fallback
 const mem = new Map<string, OrderRow>();
 const memByHash = new Map<string, string>();
 const memByNumber = new Map<string, string>();
 
-function loadFromFile() {
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let inFlightWrite: Promise<void> | null = null;
+let dirty = false;
+let lastPruneAt = 0;
+
+function isTerminalStatus(status: OrderStatus): boolean {
+  return TERMINAL_STATUSES.has(status);
+}
+
+export function pruneExpiredOrders(nowMs = Date.now(), force = false): number {
+  if (!force && nowMs - lastPruneAt < PRUNE_THROTTLE_MS) {
+    return 0;
+  }
+  lastPruneAt = nowMs;
+
+  const ttlMs = getTerminalTtlMs();
+  let evicted = 0;
+
+  for (const [id, row] of mem.entries()) {
+    if (!isTerminalStatus(row.status)) continue;
+    const completedIso = row.completed_at ?? row.ready_at ?? row.created_at;
+    const completedMs = Date.parse(completedIso);
+    if (!Number.isNaN(completedMs) && nowMs - completedMs >= ttlMs) {
+      mem.delete(id);
+      if (row.token_hash && memByHash.get(row.token_hash) === id) {
+        memByHash.delete(row.token_hash);
+      }
+      if (row.order_number && memByNumber.get(row.order_number) === id) {
+        memByNumber.delete(row.order_number);
+      }
+      evicted++;
+    }
+  }
+
+  return evicted;
+}
+
+export function loadFromFile(): void {
+  if (useSupabase()) return;
   try {
-    ensureDataDir();
-    if (fs.existsSync(DATA_FILE)) {
-      const raw = fs.readFileSync(DATA_FILE, "utf-8");
+    const dataFile = getDataFile();
+    if (fs.existsSync(dataFile)) {
+      const raw = fs.readFileSync(dataFile, "utf-8");
       const list = JSON.parse(raw) as OrderRow[];
-      for (const row of list) {
-        mem.set(row.id, row);
-        if (row.token_hash) memByHash.set(row.token_hash, row.id);
-        if (row.order_number) memByNumber.set(row.order_number, row.id);
+      if (Array.isArray(list)) {
+        for (const row of list) {
+          mem.set(row.id, row);
+          if (row.token_hash) memByHash.set(row.token_hash, row.id);
+          if (row.order_number) {
+            const existingId = memByNumber.get(row.order_number);
+            const existingRow = existingId ? mem.get(existingId) : undefined;
+            if (!existingRow || isTerminalStatus(existingRow.status) || !isTerminalStatus(row.status)) {
+              memByNumber.set(row.order_number, row.id);
+            }
+          }
+        }
+        pruneExpiredOrders(Date.now(), true);
       }
     }
   } catch {
@@ -53,45 +117,100 @@ function loadFromFile() {
   }
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
-let isWriting = false;
-let pendingWrite = false;
-
-async function flushToFile() {
-  if (isWriting) {
-    pendingWrite = true;
+async function flushToFile(): Promise<void> {
+  if (useSupabase()) {
+    dirty = false;
     return;
   }
-  isWriting = true;
-  try {
-    ensureDataDir();
-    const list = Array.from(mem.values());
-    await fs.promises.writeFile(DATA_FILE, JSON.stringify(list, null, 2), "utf-8");
-  } catch {
-    // ignore
-  } finally {
-    isWriting = false;
-    if (pendingWrite) {
-      pendingWrite = false;
-      void flushToFile();
-    }
+  if (inFlightWrite) {
+    return inFlightWrite;
   }
+  if (!dirty) {
+    return;
+  }
+
+  const runFlush = async () => {
+    try {
+      while (dirty && !useSupabase()) {
+        dirty = false;
+        pruneExpiredOrders();
+        const dataFile = getDataFile();
+        const dir = path.dirname(dataFile);
+        const tmpFile = `${dataFile}.${process.pid}.tmp`;
+        const payload = JSON.stringify(Array.from(mem.values()));
+        await fs.promises.mkdir(dir, { recursive: true });
+        try {
+          await fs.promises.writeFile(tmpFile, payload, "utf-8");
+          await fs.promises.rename(tmpFile, dataFile);
+        } catch (err) {
+          await fs.promises.unlink(tmpFile).catch(() => {});
+          throw err;
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      inFlightWrite = null;
+    }
+  };
+
+  inFlightWrite = runFlush();
+  return inFlightWrite;
 }
 
-function saveToFile() {
+function scheduleSaveToFile(): void {
+  pruneExpiredOrders();
+  if (useSupabase()) return;
+  dirty = true;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
     void flushToFile();
-  }, 150);
+  }, SAVE_DEBOUNCE_MS);
+  saveTimer.unref?.();
 }
 
-// Initial load
+export async function flushPendingWrites(): Promise<void> {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (useSupabase()) {
+    dirty = false;
+    return;
+  }
+  if (inFlightWrite) {
+    await inFlightWrite;
+  }
+  if (dirty) {
+    await flushToFile();
+  }
+}
+
+export function __resetStoreForTests(): void {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  dirty = false;
+  lastPruneAt = 0;
+  mem.clear();
+  memByHash.clear();
+  memByNumber.clear();
+}
+
+process.on("beforeExit", () => {
+  if (!useSupabase() && (saveTimer !== null || dirty)) {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    void flushToFile();
+  }
+});
+
+// Initial load (skipped when Supabase is configured)
 loadFromFile();
-
-export function useSupabase(): boolean {
-  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-}
 
 export async function createOrder(input: {
   orderNumber: string;
@@ -137,7 +256,7 @@ export async function createOrder(input: {
   mem.set(id, row);
   if (row.token_hash) memByHash.set(row.token_hash, id);
   if (row.order_number) memByNumber.set(row.order_number, id);
-  saveToFile();
+  scheduleSaveToFile();
   return row;
 }
 
@@ -222,9 +341,10 @@ export async function advanceOrder(orderId: string, to: OrderStatus): Promise<Or
   if (!ALLOWED[cur.status].includes(to)) throw new Error(`invalid transition ${cur.status} -> ${to}`);
 
   const sb = supabaseServer();
+  const nowIso = new Date().toISOString();
   const patch: Partial<OrderRow> = {
     status: to,
-    ready_at: to === "ready" ? new Date().toISOString() : cur.ready_at,
+    ready_at: to === "ready" ? nowIso : cur.ready_at,
   };
 
   if (sb && useSupabase()) {
@@ -235,9 +355,13 @@ export async function advanceOrder(orderId: string, to: OrderStatus): Promise<Or
     }
   }
 
-  const next = { ...cur, ...patch } as OrderRow;
+  const next: OrderRow = {
+    ...cur,
+    ...patch,
+    completed_at: isTerminalStatus(to) ? nowIso : cur.completed_at ?? null,
+  };
   mem.set(cur.id, next);
-  saveToFile();
+  scheduleSaveToFile();
   return next;
 }
 
@@ -258,7 +382,7 @@ export async function setCustomerOnWay(orderIdOrToken: string): Promise<OrderRow
   };
 
   mem.set(cur.id, next);
-  saveToFile();
+  scheduleSaveToFile();
   return next;
 }
 
@@ -282,7 +406,7 @@ export async function updateCustomerDetails(
   };
 
   mem.set(cur.id, next);
-  saveToFile();
+  scheduleSaveToFile();
   return next;
 }
 
