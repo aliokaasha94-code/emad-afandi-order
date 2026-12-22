@@ -544,6 +544,7 @@ export default function TrackClient({ token }: { token: string }) {
           <input
             id="track-customer-name"
             type="text"
+            autoComplete="name"
             value={customerName}
             onChange={(e) => handleSaveName(e.target.value)}
             onBlur={flushSaveName}
