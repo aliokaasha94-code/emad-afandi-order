@@ -222,7 +222,7 @@ export default function TrackClient({ token }: { token: string }) {
 
   if (!snap.ok) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F9F8F3] px-6 text-center">
+      <main id="main-content" tabIndex={-1} className="flex min-h-screen flex-col items-center justify-center bg-[#F9F8F3] px-6 text-center focus:outline-none">
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-3xl text-red-600">
           ✕
         </div>
@@ -230,7 +230,7 @@ export default function TrackClient({ token }: { token: string }) {
         <p className="mt-2 max-w-xs text-sm text-espresso/70">
           تأكد من مسح كود QR من ريسيت الكاشير أو الكاونتر.
         </p>
-      </div>
+      </main>
     );
   }
 
@@ -244,7 +244,7 @@ export default function TrackClient({ token }: { token: string }) {
   // -------------------------------------------------------------
   if (isReady) {
     return (
-      <main className="relative flex min-h-screen flex-col items-center justify-between bg-[#B5FF14] px-5 py-8 text-[#121517] select-none transition-colors duration-500">
+      <main id="main-content" tabIndex={-1} className="relative flex min-h-screen flex-col items-center justify-between bg-[#B5FF14] px-5 py-8 text-[#121517] select-none transition-colors duration-500 focus:outline-none">
         {/* Top Header */}
         <header className="flex w-full max-w-sm items-center justify-between">
           <button
@@ -330,12 +330,12 @@ export default function TrackClient({ token }: { token: string }) {
   // -------------------------------------------------------------
   if (isDone) {
     return (
-      <main lang="ar" dir="rtl" className="flex min-h-screen flex-col items-center justify-center bg-[#F9F8F3] px-6 text-center">
+      <main id="main-content" tabIndex={-1} lang="ar" dir="rtl" className="flex min-h-screen flex-col items-center justify-center bg-[#F9F8F3] px-6 text-center focus:outline-none">
         <div className="w-full max-w-sm rounded-[32px] bg-white p-8 shadow-lg border border-[#E9E7DF]">
           <div className="text-3xl text-amber-400">★★★★★</div>
-          <h2 className="mt-4 font-cairo text-2xl font-black text-[#14171A]">
+          <h1 className="mt-4 font-cairo text-2xl font-black text-[#14171A]">
             بالهنا والشفا!
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-[#727B83]">
             يومك جميل مع عماد أفندي.. قهوتك دايماً على مزاجك.
           </p>
@@ -357,7 +357,8 @@ export default function TrackClient({ token }: { token: string }) {
   // VIEW 3: IN PROGRESS / PREPARING (The Ticket Card - Image 2)
   // -------------------------------------------------------------
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-between bg-[#F9F8F3] px-5 py-6 text-[#14171A]">
+    <main id="main-content" tabIndex={-1} className="relative flex min-h-screen flex-col items-center justify-between bg-[#F9F8F3] px-5 py-6 text-[#14171A] focus:outline-none">
+      <h1 className="sr-only">{lang === "ar" ? "متابعة حالة الطلب" : "Order Status Tracker"}</h1>
       {/* Top Header */}
       <header className="flex w-full max-w-sm items-center justify-between">
         <button

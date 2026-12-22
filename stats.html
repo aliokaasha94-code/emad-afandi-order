@@ -129,24 +129,32 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">تخطي إلى المحتوى الرئيسي</a>
   <div class="bg-glow" aria-hidden="true"></div>
   <div class="bg-waves" aria-hidden="true"></div>
 
-  <main class="wrap wrap-wide">
+  <main id="main-content" tabindex="-1" class="wrap wrap-wide">
     <header class="brand">
       <img class="brand-logo" src="assets/logo.png" alt="عماد أفندي" />
+      <h1 class="sr-only">تقارير أداء طلبات التيك أواي - عماد أفندي</h1>
     </header>
 
     <!-- بوابة PIN الإدارة -->
     <section class="card" id="pinCard">
-      <p class="status-text">دخول تقارير الأداء (PIN الإدارة)</p>
-      <div style="height:12px"></div>
-      <div class="pin-box" dir="ltr">
-        <input id="p0" inputmode="numeric" maxlength="1" autocomplete="off" />
-        <input id="p1" inputmode="numeric" maxlength="1" autocomplete="off" />
-        <input id="p2" inputmode="numeric" maxlength="1" autocomplete="off" />
-        <input id="p3" inputmode="numeric" maxlength="1" autocomplete="off" />
-      </div>
+      <fieldset style="border:0; padding:0; margin:0; width:100%;">
+        <legend class="status-text" style="width:100%; text-align:center;">دخول تقارير الأداء (PIN الإدارة)</legend>
+        <div style="height:12px"></div>
+        <div class="pin-box" dir="ltr">
+          <label for="p0" class="sr-only">الرقم الأول من رمز الدخول</label>
+          <input id="p0" inputmode="numeric" maxlength="1" autocomplete="off" />
+          <label for="p1" class="sr-only">الرقم الثاني من رمز الدخول</label>
+          <input id="p1" inputmode="numeric" maxlength="1" autocomplete="off" />
+          <label for="p2" class="sr-only">الرقم الثالث من رمز الدخول</label>
+          <input id="p2" inputmode="numeric" maxlength="1" autocomplete="off" />
+          <label for="p3" class="sr-only">الرقم الرابع من رمز الدخول</label>
+          <input id="p3" inputmode="numeric" maxlength="1" autocomplete="off" />
+        </div>
+      </fieldset>
       <div style="height:12px"></div>
       <button class="btn btn-gold" id="pinBtn"><span data-ic="lock"></span>دخول</button>
       <p class="hint" id="pinErr"></p>
@@ -160,6 +168,7 @@
             <button class="f-btn active" data-range="today">اليوم</button>
             <button class="f-btn" data-range="yesterday">أمس</button>
             <button class="f-btn" data-range="7days">آخر 7 أيام</button>
+            <label for="customDate" class="sr-only">تحديد تاريخ مخصص</label>
             <input type="date" class="date-inp" id="customDate" />
           </div>
           <div class="filter-pills">
@@ -191,14 +200,15 @@
       <section class="card" style="padding:14px 16px;">
         <div class="table-wrap">
           <table class="log-table">
+            <caption class="sr-only">سجل طلبات التيك أواي وأوقات التحضير</caption>
             <thead>
               <tr>
-                <th>#الطلب</th>
-                <th>العميل</th>
-                <th>وقت الطلب</th>
-                <th>وقت الجاهزية</th>
-                <th>مدة التحضير</th>
-                <th>الحالة</th>
+                <th scope="col">#الطلب</th>
+                <th scope="col">العميل</th>
+                <th scope="col">وقت الطلب</th>
+                <th scope="col">وقت الجاهزية</th>
+                <th scope="col">مدة التحضير</th>
+                <th scope="col">الحالة</th>
               </tr>
             </thead>
             <tbody id="logsBody">
