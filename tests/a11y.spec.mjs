@@ -56,7 +56,7 @@ async function waitForUrl(url, timeoutMs = 20000) {
 
 async function runAxe(page, label) {
   const results = await new AxeBuilder({ page })
-    .withRules(['label', 'select-name', 'form-field-multiple-labels', 'aria-input-field-name', 'autocomplete-valid'])
+    .withRules(['label', 'select-name', 'form-field-multiple-labels', 'aria-input-field-name', 'autocomplete-valid', 'meta-viewport'])
     .analyze();
   if (results.violations.length > 0) {
     console.error(`[FAIL] ${label} had ${results.violations.length} axe violation(s):`);
