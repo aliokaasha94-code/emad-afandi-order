@@ -10,5 +10,8 @@ database_id = "d70cdded-3e07-4ddc-abcd-4bc3bfeecfa1"
 [triggers]
 crons = ["0 0 * * *"]
 
+# Provision STATS_PIN as an encrypted Cloudflare Worker Secret (do not commit in [vars]):
+#   npx wrangler secret put STATS_PIN
+# Allowed origins for cross-origin dashboard requests:
 [vars]
-STATS_PIN = "2026"
+ALLOWED_ORIGINS = "https://emad-afandi-order.pages.dev"

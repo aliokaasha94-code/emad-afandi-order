@@ -8,5 +8,8 @@ binding = "DB"
 database_name = "emad-afandi-logs"
 database_id = "d70cdded-3e07-4ddc-abcd-4bc3bfeecfa1"
 
-[vars]
-STATS_PIN = "2026"
+# Provision STATS_PIN as an encrypted Cloudflare Secret (do not commit in [vars]):
+#   npx wrangler pages secret put STATS_PIN --project-name emad-afandi-order
+# Optional comma-separated CORS allowlist if cross-origin access is needed:
+# [vars]
+# ALLOWED_ORIGINS = "https://emad-afandi-order.pages.dev"
