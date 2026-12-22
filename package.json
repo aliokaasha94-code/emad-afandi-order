@@ -11,6 +11,7 @@
     "lint:a11y": "eslint app components",
     "test:a11y": "node tests/a11y.spec.mjs",
     "test:db-index": "node tests/order-logs-index.spec.mjs",
+    "test:stats-auth": "node --test tests/stats-auth.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
