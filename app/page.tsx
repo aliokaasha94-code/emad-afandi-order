@@ -51,7 +51,7 @@ export default function Home() {
               value={orderInput}
               onChange={(e) => setOrderInput(e.target.value)}
               placeholder="مثال: 1 أو 24"
-              className="w-full rounded-2xl border border-[#E9E7DF] bg-[#F9F8F3] px-4 py-3.5 text-center font-outfit text-2xl font-black text-[#14171A] placeholder-[#727B83]/40 focus:border-[#14171A] focus:outline-none"
+              className="w-full rounded-2xl border border-[var(--control-border-default)] bg-[#F9F8F3] px-4 py-3.5 text-center font-outfit text-2xl font-black text-[#14171A] placeholder-[#727B83]/40 focus:border-[#14171A] focus:outline-none focus:ring-2 focus:ring-[#14171A]/40"
             />
             <button
               type="submit"

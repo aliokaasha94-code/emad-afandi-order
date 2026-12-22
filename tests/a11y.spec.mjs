@@ -72,6 +72,143 @@ async function runAxe(page, label) {
   return 0;
 }
 
+async function assertNonTextContrast(page, label, minRatio = 3.0) {
+  const result = await page.evaluate((threshold) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    function parseColor(colorStr) {
+      if (!colorStr || colorStr === 'transparent' || colorStr === 'none') {
+        return { r: 0, g: 0, b: 0, a: 0 };
+      }
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+      ctx.fillStyle = colorStr;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return { r, g, b, a: a / 255 };
+    }
+
+    function compositeOver(fg, bg) {
+      const a = fg.a;
+      return {
+        r: Math.round(fg.r * a + bg.r * (1 - a)),
+        g: Math.round(fg.g * a + bg.g * (1 - a)),
+        b: Math.round(fg.b * a + bg.b * (1 - a)),
+        a: 1
+      };
+    }
+
+    function relLum({ r, g, b }) {
+      const [rs, gs, bs] = [r, g, b].map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+    }
+
+    function contrast(c1, c2) {
+      const l1 = relLum(c1);
+      const l2 = relLum(c2);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    function getEffectiveBg(el) {
+      const layers = [];
+      let cur = el;
+      while (cur && cur.nodeType === 1) {
+        const bg = parseColor(getComputedStyle(cur).backgroundColor);
+        if (bg.a > 0) layers.push(bg);
+        cur = cur.parentElement;
+      }
+      let base = { r: 255, g: 255, b: 255, a: 1 };
+      for (let i = layers.length - 1; i >= 0; i--) {
+        base = compositeOver(layers[i], base);
+      }
+      return base;
+    }
+
+    function describeEl(el) {
+      if (el.id) return `${el.tagName.toLowerCase()}#${el.id}`;
+      const cls = typeof el.className === 'string'
+        ? el.className.trim().split(/\s+/).slice(0, 3).join('.')
+        : '';
+      return `${el.tagName.toLowerCase()}${cls ? '.' + cls : ''}`;
+    }
+
+    const selector = 'input:not([type="hidden"]), select, textarea, button, [role="button"], [role="combobox"], [role="textbox"], [role="checkbox"], [role="radio"], [role="switch"]';
+    const failures = [];
+    let checked = 0;
+
+    for (const el of document.querySelectorAll(selector)) {
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 2 || rect.height <= 2) continue;
+
+      const isFormControl = ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName);
+      const isNativeCheckRadio = el.tagName === 'INPUT' && ['checkbox', 'radio'].includes(el.type) && cs.appearance !== 'none';
+
+      const parentBg = getEffectiveBg(el.parentElement || document.body);
+      const elBgRaw = parseColor(cs.backgroundColor);
+      const elBg = elBgRaw.a > 0 ? compositeOver(elBgRaw, parentBg) : parentBg;
+      const fillRatio = contrast(elBg, parentBg);
+
+      const sides = [
+        [parseFloat(cs.borderTopWidth), cs.borderTopStyle, cs.borderTopColor],
+        [parseFloat(cs.borderRightWidth), cs.borderRightStyle, cs.borderRightColor],
+        [parseFloat(cs.borderBottomWidth), cs.borderBottomStyle, cs.borderBottomColor],
+        [parseFloat(cs.borderLeftWidth), cs.borderLeftStyle, cs.borderLeftColor]
+      ];
+      let hasBorder = false;
+      let maxBorderRatio = 1.0;
+      let borderColorStr = 'none';
+      for (const [w, st, col] of sides) {
+        if (w > 0 && st !== 'none') {
+          const bc = parseColor(col);
+          if (bc.a > 0) {
+            hasBorder = true;
+            borderColorStr = col;
+            const comp = compositeOver(bc, parentBg);
+            const r = contrast(comp, parentBg);
+            if (r > maxBorderRatio) maxBorderRatio = r;
+          }
+        }
+      }
+
+      const hasBgImage = cs.backgroundImage && cs.backgroundImage !== 'none';
+      if (!isFormControl && !hasBorder && elBgRaw.a === 0 && !hasBgImage) continue;
+      if (isNativeCheckRadio && !hasBorder) continue;
+      if (!isFormControl && hasBgImage && !hasBorder) continue;
+
+      checked++;
+      const ratio = Math.max(fillRatio, hasBorder ? maxBorderRatio : 1.0);
+      if (ratio < threshold) {
+        failures.push({
+          selector: describeEl(el),
+          ratio: Number(ratio.toFixed(2)),
+          borderColor: borderColorStr,
+          parentBg: `rgb(${parentBg.r}, ${parentBg.g}, ${parentBg.b})`
+        });
+      }
+    }
+    return { checked, failures };
+  }, minRatio);
+
+  if (result.failures.length > 0) {
+    console.error(`[FAIL] ${label} non-text contrast: ${result.failures.length}/${result.checked} control(s) below ${minRatio}:1:`);
+    for (const f of result.failures) {
+      console.error(`  - ${f.selector}: ${f.ratio}:1 (border=${f.borderColor}, parent=${f.parentBg})`);
+    }
+    return result.failures.length;
+  }
+  console.log(`[PASS] ${label} non-text contrast: ${result.checked} control(s) >= ${minRatio}:1`);
+  return 0;
+}
+
 const AUTOCOMPLETE_CHECKS = {
   staticIndex: { '#nameInput': 'name' },
   trackRoute: { '#track-customer-name': 'name' },
@@ -128,6 +265,7 @@ try {
   // 1. Static kitchen.html
   await page.goto(`${staticBaseUrl}/kitchen.html`, { waitUntil: 'domcontentloaded' });
   totalViolations += await runAxe(page, 'emad-afandi-order: kitchen.html');
+  totalViolations += await assertNonTextContrast(page, 'emad-afandi-order: kitchen.html');
 
   // Verify PIN fieldset/legend and per-digit labels when the PIN gate is present
   const pinCheck = await page.evaluate(() => {
@@ -155,13 +293,14 @@ try {
     console.log('[PASS] Kitchen PIN inputs wrapped in <fieldset>/<legend> with 4 per-digit labels');
   }
 
-  // 2. Static index.html (use ?order=24 so desktop viewport does not redirect to kitchen.html)
+  // 2. Static index.html (both enterCard and trackWrapper visible; use ?order=24 so desktop viewport does not redirect to kitchen.html)
   await page.goto(`${staticBaseUrl}/index.html?order=24`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
     document.getElementById('enterCard')?.removeAttribute('hidden');
     document.getElementById('trackWrapper')?.removeAttribute('hidden');
   });
   totalViolations += await runAxe(page, 'emad-afandi-order: index.html');
+  totalViolations += await assertNonTextContrast(page, 'emad-afandi-order: index.html');
   totalViolations += await assertAutocompleteTokens(
     page,
     'emad-afandi-order: index.html',
@@ -171,6 +310,7 @@ try {
   // 3. Static take.html
   await page.goto(`${staticBaseUrl}/take.html`, { waitUntil: 'domcontentloaded' });
   totalViolations += await runAxe(page, 'emad-afandi-order: take.html');
+  totalViolations += await assertNonTextContrast(page, 'emad-afandi-order: take.html');
 
   // 4. Next.js rendered routes (/ and /dashboard)
   const nextBaseUrl = `http://127.0.0.1:${nextPort}`;
@@ -178,10 +318,12 @@ try {
 
   await page.goto(`${nextBaseUrl}/`, { waitUntil: 'networkidle' });
   totalViolations += await runAxe(page, 'emad-afandi-order: Next.js /');
+  totalViolations += await assertNonTextContrast(page, 'emad-afandi-order: Next.js /');
 
   await page.goto(`${nextBaseUrl}/dashboard`, { waitUntil: 'networkidle' });
   await page.locator('#staff-passcode').waitFor({ state: 'visible', timeout: 10000 });
   totalViolations += await runAxe(page, 'emad-afandi-order: Next.js /dashboard');
+  totalViolations += await assertNonTextContrast(page, 'emad-afandi-order: Next.js /dashboard');
   totalViolations += await assertAutocompleteTokens(
     page,
     'emad-afandi-order: Next.js /dashboard',
