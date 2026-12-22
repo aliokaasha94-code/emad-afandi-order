@@ -10,6 +10,7 @@
   let currentRange = "today";
   let currentRows = [];
   let enteredPin = "";
+  let booted = false;
 
   /* ---------- بوابة PIN ---------- */
   const inputs = [$("p0"), $("p1"), $("p2"), $("p3")];
@@ -24,31 +25,96 @@
     });
   });
 
-  function unlock(pin) {
+  function clearSavedPin() {
+    enteredPin = "";
+    try { sessionStorage.removeItem("emad_stats_pin"); } catch {}
+  }
+
+  function showPinGate(errMsg) {
+    const sbBox = $("statsBox");
+    sbBox.hidden = true;
+    sbBox.style.display = "none";
+    $("pinCard").hidden = false;
+    $("pinErr").textContent = errMsg || "";
+    inputs.forEach((x) => (x.value = ""));
+    inputs[0].focus();
+  }
+
+  function unlock(pin, initialRows) {
     enteredPin = pin;
+    $("pinErr").textContent = "";
     $("pinCard").hidden = true;
     const sbBox = $("statsBox");
     sbBox.hidden = false;
     sbBox.style.display = "flex";
     try { sessionStorage.setItem("emad_stats_pin", pin); } catch {}
-    boot();
+    boot(initialRows);
+  }
+
+  async function verifyAndUnlock(pin, options = {}) {
+    const { fromSession = false } = options;
+    if (!CFG.STATS_API_URL) {
+      showPinGate("خدمة التقارير غير مهيأة");
+      return;
+    }
+
+    const pinBtn = $("pinBtn");
+    pinBtn.disabled = true;
+    if (!fromSession) $("pinErr").textContent = "";
+
+    try {
+      const { from, to } = getBounds(currentRange, $("customDate").value);
+      const url = CFG.STATS_API_URL + "/stats?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to);
+      const res = await fetch(url, {
+        headers: { "x-stats-pin": pin },
+      });
+
+      if (res.status === 401) {
+        await res.text().catch(() => "");
+        clearSavedPin();
+        showPinGate(fromSession ? "" : "PIN غير صحيح");
+        return;
+      }
+
+      if (res.status === 429) {
+        await res.text().catch(() => "");
+        showPinGate("محاولات كثيرة جداً — حاول مرة أخرى لاحقاً");
+        return;
+      }
+
+      if (res.status === 503) {
+        await res.text().catch(() => "");
+        showPinGate("خدمة التقارير غير مفعّلة على السيرفر");
+        return;
+      }
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || !json.ok) {
+        showPinGate("تعذر التحقق من رمز PIN");
+        return;
+      }
+
+      unlock(pin, json.rows || []);
+    } catch {
+      showPinGate("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
+    } finally {
+      pinBtn.disabled = false;
+    }
   }
 
   $("pinBtn").addEventListener("click", () => {
     const pin = inputs.map((x) => x.value).join("");
-    if (pin === (CFG.STATS_PIN || "2026")) {
-      $("pinErr").textContent = "";
-      unlock(pin);
-    } else {
-      $("pinErr").textContent = "PIN غير صحيح";
-      inputs.forEach((x) => (x.value = ""));
+    if (pin.length < 4) {
+      $("pinErr").textContent = "أدخل رمز PIN المكوّن من 4 أرقام";
       inputs[0].focus();
+      return;
     }
+    verifyAndUnlock(pin);
   });
 
   try {
     const saved = sessionStorage.getItem("emad_stats_pin");
-    if (saved && saved === (CFG.STATS_PIN || "2026")) unlock(saved);
+    if (saved) verifyAndUnlock(saved, { fromSession: true });
     else inputs[0].focus();
   } catch {
     inputs[0].focus();
@@ -105,10 +171,30 @@
     try {
       const url = CFG.STATS_API_URL + "/stats?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to);
       const res = await fetch(url, {
-        headers: { "x-stats-pin": enteredPin || CFG.STATS_PIN || "2026" },
+        headers: { "x-stats-pin": enteredPin },
       });
+
+      if (res.status === 401) {
+        await res.text().catch(() => "");
+        clearSavedPin();
+        showPinGate("انتهت الجلسة أو تغيّر رمز PIN");
+        return;
+      }
+
+      if (res.status === 429) {
+        await res.text().catch(() => "");
+        $("logsBody").innerHTML = '<tr><td colspan="6" style="text-align:center;color:#fca5a5;padding:24px;">محاولات كثيرة جداً — حاول مرة أخرى لاحقاً</td></tr>';
+        return;
+      }
+
+      if (res.status === 503) {
+        await res.text().catch(() => "");
+        $("logsBody").innerHTML = '<tr><td colspan="6" style="text-align:center;color:#fca5a5;padding:24px;">خدمة التقارير غير مفعّلة على السيرفر</td></tr>';
+        return;
+      }
+
       const json = await res.json();
-      if (!json.ok) throw new Error(json.error || "API error");
+      if (!res.ok || !json.ok) throw new Error(json.error || "API error");
 
       currentRows = json.rows || [];
       renderStats(currentRows);
@@ -201,8 +287,16 @@
     a.click();
   }
 
-  function boot() {
-    loadLogs();
+  function boot(initialRows) {
+    if (Array.isArray(initialRows)) {
+      currentRows = initialRows;
+      renderStats(currentRows);
+    } else {
+      loadLogs();
+    }
+
+    if (booted) return;
+    booted = true;
 
     document.querySelectorAll(".f-btn[data-range]").forEach((btn) => {
       btn.addEventListener("click", () => {

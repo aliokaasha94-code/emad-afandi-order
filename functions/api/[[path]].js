@@ -1,21 +1,121 @@
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, x-stats-pin",
-};
+const ALLOWED_METHODS = "GET, POST, OPTIONS";
+const ALLOWED_HEADERS = "Content-Type, x-stats-pin";
+const RATE_LIMIT_MAX_ATTEMPTS = 5;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const failedAttemptsByIp = new Map();
 
-function json(data, status = 200) {
+function parseAllowedOrigins(env) {
+  const raw = typeof env?.ALLOWED_ORIGINS === "string" ? env.ALLOWED_ORIGINS : "";
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function resolveCorsHeaders(request, env) {
+  const origin = request.headers.get("Origin");
+  if (!origin) {
+    return { headers: {}, originAllowed: true };
+  }
+  const requestOrigin = new URL(request.url).origin;
+  const allowedOrigins = parseAllowedOrigins(env);
+  const isAllowed = origin === requestOrigin || allowedOrigins.includes(origin);
+  if (!isAllowed) {
+    return { headers: { Vary: "Origin" }, originAllowed: false };
+  }
+  return {
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": ALLOWED_METHODS,
+      "Access-Control-Allow-Headers": ALLOWED_HEADERS,
+      Vary: "Origin",
+    },
+    originAllowed: true,
+  };
+}
+
+function constantTimeEqual(a, b) {
+  const enc = new TextEncoder();
+  const bufA = enc.encode(String(a ?? ""));
+  const bufB = enc.encode(String(b ?? ""));
+  const maxLen = Math.max(bufA.length, bufB.length);
+  let diff = bufA.length ^ bufB.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (bufA[i] || 0) ^ (bufB[i] || 0);
+  }
+  return diff === 0;
+}
+
+function getClientIp(request) {
+  const cfIp = request.headers.get("cf-connecting-ip");
+  if (cfIp && cfIp.trim()) return cfIp.trim();
+  const xff = request.headers.get("x-forwarded-for");
+  if (xff) {
+    const first = xff.split(",")[0].trim();
+    if (first) return first;
+  }
+  return "unknown";
+}
+
+function pruneExpiredAttempts(now) {
+  if (failedAttemptsByIp.size <= 1000) return;
+  for (const [ip, entry] of failedAttemptsByIp) {
+    if (now >= entry.resetAt) failedAttemptsByIp.delete(ip);
+  }
+}
+
+function authenticateStatsRequest(request, env, corsHeaders) {
+  const expectedPin = typeof env?.STATS_PIN === "string" ? env.STATS_PIN.trim() : "";
+  if (!expectedPin) {
+    return json({ ok: false, error: "stats_auth_not_configured" }, 503, corsHeaders);
+  }
+
+  const now = Date.now();
+  const ip = getClientIp(request);
+  const entry = failedAttemptsByIp.get(ip);
+
+  if (entry && now < entry.resetAt && entry.count >= RATE_LIMIT_MAX_ATTEMPTS) {
+    const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+    return json(
+      { ok: false, error: "too_many_attempts" },
+      429,
+      corsHeaders,
+      { "Retry-After": String(retryAfterSec) }
+    );
+  }
+
+  const providedPin = request.headers.get("x-stats-pin") || "";
+  if (!constantTimeEqual(providedPin, expectedPin)) {
+    pruneExpiredAttempts(now);
+    if (!entry || now >= entry.resetAt) {
+      failedAttemptsByIp.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    } else {
+      entry.count += 1;
+    }
+    return json({ ok: false, error: "unauthorized" }, 401, corsHeaders);
+  }
+
+  failedAttemptsByIp.delete(ip);
+  return null;
+}
+
+function json(data, status = 200, corsHeaders = {}, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", ...CORS },
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      ...corsHeaders,
+      ...extraHeaders,
+    },
   });
 }
 
 export async function onRequest(context) {
   const { request, env } = context;
+  const { headers: corsHeaders, originAllowed } = resolveCorsHeaders(request, env);
 
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: CORS });
+    return new Response(null, { status: originAllowed ? 204 : 403, headers: corsHeaders });
   }
 
   const url = new URL(request.url);
@@ -26,7 +126,7 @@ export async function onRequest(context) {
       const body = await request.json();
       const logUuid = body.log_uuid || crypto.randomUUID();
       const orderNumber = String(body.order_number || "").trim();
-      if (!orderNumber) return json({ ok: false, error: "missing order_number" }, 400);
+      if (!orderNumber) return json({ ok: false, error: "missing order_number" }, 400, corsHeaders);
       const nowIso = body.created_at || new Date().toISOString();
 
       await env.DB.prepare(
@@ -35,14 +135,14 @@ export async function onRequest(context) {
         .bind(logUuid, orderNumber, nowIso)
         .run();
 
-      return json({ ok: true, log_uuid: logUuid });
+      return json({ ok: true, log_uuid: logUuid }, 200, corsHeaders);
     }
 
     if (request.method === "POST" && path === "/log/name") {
       const body = await request.json();
       const name = String(body.customer_name || "").trim();
       const orderNumber = String(body.order_number || "").trim();
-      if (!name || !orderNumber) return json({ ok: false }, 400);
+      if (!name || !orderNumber) return json({ ok: false }, 400, corsHeaders);
 
       if (body.log_uuid) {
         await env.DB.prepare("UPDATE order_logs SET customer_name = ? WHERE log_uuid = ?")
@@ -55,13 +155,13 @@ export async function onRequest(context) {
           .bind(name, orderNumber)
           .run();
       }
-      return json({ ok: true });
+      return json({ ok: true }, 200, corsHeaders);
     }
 
     if (request.method === "POST" && path === "/log/ready") {
       const body = await request.json();
       const orderNumber = String(body.order_number || "").trim();
-      if (!orderNumber) return json({ ok: false }, 400);
+      if (!orderNumber) return json({ ok: false }, 400, corsHeaders);
       const nowIso = body.ready_at || new Date().toISOString();
 
       let row = null;
@@ -90,13 +190,13 @@ export async function onRequest(context) {
           .bind(row.id)
           .run();
       }
-      return json({ ok: true });
+      return json({ ok: true }, 200, corsHeaders);
     }
 
     if (request.method === "POST" && path === "/log/done") {
       const body = await request.json();
       const orderNumber = String(body.order_number || "").trim();
-      if (!orderNumber) return json({ ok: false }, 400);
+      if (!orderNumber) return json({ ok: false }, 400, corsHeaders);
       const nowIso = body.done_at || new Date().toISOString();
       const finalStatus = body.final_status === "no_show" ? "no_show" : "done";
 
@@ -128,14 +228,13 @@ export async function onRequest(context) {
           .bind(finalStatus, readyAt, nowIso, prepSec, pickupSec ?? null, row.id)
           .run();
       }
-      return json({ ok: true });
+      return json({ ok: true }, 200, corsHeaders);
     }
 
     if (request.method === "GET" && path === "/stats") {
-      const pin = request.headers.get("x-stats-pin") || "";
-      if (pin !== (env.STATS_PIN || "2026")) {
-        return json({ ok: false, error: "unauthorized" }, 401);
-      }
+      const authError = authenticateStatsRequest(request, env, corsHeaders);
+      if (authError) return authError;
+
       const from = url.searchParams.get("from") || new Date(Date.now() - 24 * 3600 * 1000).toISOString();
       const to = url.searchParams.get("to") || new Date().toISOString();
 
@@ -145,11 +244,11 @@ export async function onRequest(context) {
         .bind(from, to)
         .all();
 
-      return json({ ok: true, rows: results || [] });
+      return json({ ok: true, rows: results || [] }, 200, corsHeaders);
     }
 
-    return json({ ok: true, service: "emad-pages-api" });
+    return json({ ok: true, service: "emad-pages-api" }, 200, corsHeaders);
   } catch (e) {
-    return json({ ok: false, error: e.message }, 500);
+    return json({ ok: false, error: e.message }, 500, corsHeaders);
   }
 }
