@@ -15,6 +15,11 @@
   --gold-soft: #c8a34b;
   --gold-glow: rgba(212, 175, 55, 0.35);
   --gold-border: rgba(212, 175, 55, 0.28);
+  --control-border-default: #78716C;
+  --control-border-strong: #8C857B;
+  --control-border-gold: rgba(212, 175, 55, 0.65);
+  --control-border-emerald: rgba(34, 197, 94, 0.65);
+  --control-border-danger: #F87171;
   --gold-ink: #1c1505;
   --cream: #ffffff;
   --muted: rgba(255, 255, 255, 0.6);
@@ -31,6 +36,15 @@
 input, textarea {
   -webkit-user-select: text;
   user-select: text;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 
 [hidden] {
@@ -370,7 +384,7 @@ body::after {
 
 .test-sound-btn {
   background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(212, 175, 55, 0.4);
+  border: 1px solid var(--control-border-gold);
   color: var(--gold);
   border-radius: 12px;
   padding: 9px 14px;
@@ -399,7 +413,7 @@ body::after {
   width: 100%;
   text-align: center;
   background: #14171a !important;
-  border: 1px solid rgba(212, 175, 55, 0.28);
+  border: 1px solid var(--control-border-gold);
   border-radius: 18px;
   padding: 13px 16px;
   font-size: 14px;
@@ -415,12 +429,14 @@ body::after {
   opacity: 0.75;
 }
 .name-input:focus,
+.name-input:focus-visible,
 .name-input:active {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--gold);
   background: #14171a !important;
   color: var(--cream) !important;
-  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.25);
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.45);
 }
 /* منع متصفحات الموبايل وChrome من تحويل الحقل إلى اللون الأبيض نهائياً */
 .name-input:-webkit-autofill,
@@ -653,7 +669,7 @@ dialog.modal-overlay::backdrop {
   height: 36px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--control-border-default);
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -829,7 +845,7 @@ dialog.modal-overlay::backdrop {
 .btn-ghost {
   background: transparent;
   color: var(--cream);
-  border: 1.5px solid rgba(212, 175, 55, 0.5);
+  border: 1.5px solid var(--control-border-gold);
   margin-top: 10px;
 }
 .btn-green { background: var(--green); color: #06130a; margin-top: 10px; }
@@ -847,7 +863,7 @@ dialog.modal-overlay::backdrop {
 .pin-box input {
   width: 64px; height: 72px;
   text-align: center; font-size: 34px; font-weight: 900;
-  border-radius: 16px; border: 1.5px solid rgba(212, 175, 55, 0.5);
+  border-radius: 16px; border: 1.5px solid var(--control-border-gold);
   background: #0e0e0e; color: var(--gold); font-family: inherit;
 }
 
@@ -863,7 +879,7 @@ dialog.modal-overlay::backdrop {
   font-size: 26px;
   font-weight: 900;
   border-radius: 16px;
-  border: 1px solid rgba(212, 175, 55, 0.35);
+  border: 1px solid var(--control-border-gold);
   background: #111416;
   color: var(--cream);
   cursor: pointer;
@@ -990,7 +1006,7 @@ dialog.modal-overlay::backdrop {
   font-weight: 800;
   padding: 14px;
   border-radius: 16px;
-  border: 1.5px solid rgba(212, 175, 55, 0.5);
+  border: 1.5px solid var(--control-border-gold);
   background: #0e0e0e;
   color: var(--cream);
   font-family: inherit;
