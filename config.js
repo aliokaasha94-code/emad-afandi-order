@@ -10,7 +10,6 @@ window.EMAD_CONFIG = {
   TABLE: "orders",          // اسم الجدول في Supabase (الأوردرات الحية اللحظية)
   CHANNEL: "order-status",  // اسم قناة الـ Realtime
   STATS_API_URL: "/api", // باك إند Cloudflare Pages Functions + D1 على نفس الدومين
-  STATS_PIN: "2026",        // كود دخول صفحة تقارير المدير (/stats)
 
   // --- أرقام التذاكر العشوائية (وضع الـ scan) ---
   TAKE_MIN: 1,
