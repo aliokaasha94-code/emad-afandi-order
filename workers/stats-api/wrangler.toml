@@ -1,0 +1,17 @@
+name = "emad-stats-api"
+main = "index.js"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "emad-afandi-logs"
+database_id = "d70cdded-3e07-4ddc-abcd-4bc3bfeecfa1"
+
+[triggers]
+crons = ["0 0 * * *"]
+
+# Provision STATS_PIN as an encrypted Cloudflare Worker Secret (do not commit in [vars]):
+#   npx wrangler secret put STATS_PIN
+# Allowed origins for cross-origin dashboard requests:
+[vars]
+ALLOWED_ORIGINS = "https://emad-afandi-order.pages.dev"

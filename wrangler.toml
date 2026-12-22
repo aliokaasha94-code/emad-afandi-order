@@ -1,0 +1,15 @@
+name = "emad-afandi-order"
+pages_build_output_dir = "."
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "emad-afandi-logs"
+database_id = "d70cdded-3e07-4ddc-abcd-4bc3bfeecfa1"
+
+# Provision STATS_PIN as an encrypted Cloudflare Secret (do not commit in [vars]):
+#   npx wrangler pages secret put STATS_PIN --project-name emad-afandi-order
+# Optional comma-separated CORS allowlist if cross-origin access is needed:
+# [vars]
+# ALLOWED_ORIGINS = "https://emad-afandi-order.pages.dev"
