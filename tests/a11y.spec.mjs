@@ -56,7 +56,7 @@ async function waitForUrl(url, timeoutMs = 20000) {
 
 async function runAxe(page, label) {
   const results = await new AxeBuilder({ page })
-    .withRules(['label', 'select-name', 'form-field-multiple-labels', 'aria-input-field-name'])
+    .withRules(['label', 'select-name', 'form-field-multiple-labels', 'aria-input-field-name', 'autocomplete-valid'])
     .analyze();
   if (results.violations.length > 0) {
     console.error(`[FAIL] ${label} had ${results.violations.length} axe violation(s):`);
@@ -209,6 +209,40 @@ async function assertNonTextContrast(page, label, minRatio = 3.0) {
   return 0;
 }
 
+const AUTOCOMPLETE_CHECKS = {
+  staticIndex: { '#nameInput': 'name' },
+  trackRoute: { '#track-customer-name': 'name' },
+  dashboardRoute: { '#staff-passcode': 'current-password' }
+};
+
+async function assertAutocompleteTokens(page, label, expectedMap) {
+  const failures = await page.evaluate((map) => {
+    const errs = [];
+    for (const [selector, expected] of Object.entries(map)) {
+      const el = document.querySelector(selector);
+      if (!el) {
+        errs.push(`${selector}: element not found`);
+        continue;
+      }
+      const actual = (el.getAttribute('autocomplete') || '').trim();
+      if (!actual || actual.toLowerCase() === 'off' || actual !== expected) {
+        errs.push(`${selector}: expected autocomplete="${expected}", got "${actual || '(missing)'}"`);
+      }
+    }
+    return errs;
+  }, expectedMap);
+
+  if (failures.length > 0) {
+    console.error(`[FAIL] ${label} autocomplete token check failed:`);
+    for (const f of failures) {
+      console.error(`  - ${f}`);
+    }
+    return failures.length;
+  }
+  console.log(`[PASS] ${label}: all ${Object.keys(expectedMap).length} personal-data autocomplete tokens verified`);
+  return 0;
+}
+
 const { server: staticServer, baseUrl: staticBaseUrl } = await startStaticServer(rootDir);
 const nextPort = 3219;
 const nextProc = spawn(
@@ -259,7 +293,7 @@ try {
     console.log('[PASS] Kitchen PIN inputs wrapped in <fieldset>/<legend> with 4 per-digit labels');
   }
 
-  // 2. Static index.html (both enterCard and trackWrapper visible)
+  // 2. Static index.html (both enterCard and trackWrapper visible; use ?order=24 so desktop viewport does not redirect to kitchen.html)
   await page.goto(`${staticBaseUrl}/index.html?order=24`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
     document.getElementById('enterCard')?.removeAttribute('hidden');
@@ -267,6 +301,11 @@ try {
   });
   totalViolations += await runAxe(page, 'emad-afandi-order: index.html');
   totalViolations += await assertNonTextContrast(page, 'emad-afandi-order: index.html');
+  totalViolations += await assertAutocompleteTokens(
+    page,
+    'emad-afandi-order: index.html',
+    AUTOCOMPLETE_CHECKS.staticIndex
+  );
 
   // 3. Static take.html
   await page.goto(`${staticBaseUrl}/take.html`, { waitUntil: 'domcontentloaded' });
@@ -285,6 +324,41 @@ try {
   await page.locator('#staff-passcode').waitFor({ state: 'visible', timeout: 10000 });
   totalViolations += await runAxe(page, 'emad-afandi-order: Next.js /dashboard');
   totalViolations += await assertNonTextContrast(page, 'emad-afandi-order: Next.js /dashboard');
+  totalViolations += await assertAutocompleteTokens(
+    page,
+    'emad-afandi-order: Next.js /dashboard',
+    AUTOCOMPLETE_CHECKS.dashboardRoute
+  );
+
+  // 5. Next.js rendered track route (/t/[token]) with mocked active order snapshot
+  await page.route('**/api/v1/orders/status*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        id: 'a11y-order-1',
+        order_number: '42',
+        status: 'preparing',
+        queue_ahead: 1
+      })
+    });
+  });
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('emad_how_seen_v2', '1');
+    } catch {
+      // ignore
+    }
+  });
+  await page.goto(`${nextBaseUrl}/t/a11y-test`, { waitUntil: 'networkidle' });
+  await page.locator('#track-customer-name').waitFor({ state: 'visible', timeout: 10000 });
+  totalViolations += await runAxe(page, 'emad-afandi-order: Next.js /t/[token]');
+  totalViolations += await assertAutocompleteTokens(
+    page,
+    'emad-afandi-order: Next.js /t/[token]',
+    AUTOCOMPLETE_CHECKS.trackRoute
+  );
 } finally {
   await browser.close();
   staticServer.close();
