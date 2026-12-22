@@ -1,6 +1,7 @@
 // Web Audio API based Pentatonic Pager Chime (E5 -> B5) - Zero external files needed
 let audioCtx: AudioContext | null = null;
 let loopId: ReturnType<typeof setInterval> | null = null;
+const activeOscillators = new Set<OscillatorNode>();
 
 export function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -10,19 +11,18 @@ export function getAudioContext(): AudioContext | null {
       audioCtx = new AudioCtx();
     }
   }
-  if (audioCtx && audioCtx.state === "suspended") {
-    audioCtx.resume();
+  if (audioCtx && audioCtx.state !== "closed") {
+    try {
+      Promise.resolve(audioCtx.resume()).catch(() => {});
+    } catch {
+      // ignore
+    }
   }
   return audioCtx;
 }
 
 export function unlockAudio(): boolean {
-  const ctx = getAudioContext();
-  if (!ctx) return false;
-  if (ctx.state === "suspended") {
-    ctx.resume();
-  }
-  return true;
+  return getAudioContext() !== null;
 }
 
 function playTone(freq: number, startAt: number, duration: number) {
@@ -47,6 +47,16 @@ function playTone(freq: number, startAt: number, duration: number) {
 
     osc.connect(subGain);
     subGain.connect(masterGain);
+
+    activeOscillators.add(osc);
+    osc.onended = () => {
+      activeOscillators.delete(osc);
+      try {
+        osc.disconnect();
+      } catch {
+        // ignore
+      }
+    };
 
     osc.start(startAt);
     osc.stop(startAt + duration + 0.1);
@@ -92,5 +102,32 @@ export function stopChimeLoop() {
   if (loopId) {
     clearInterval(loopId);
     loopId = null;
+  }
+  for (const osc of activeOscillators) {
+    try {
+      osc.stop();
+    } catch {
+      // ignore
+    }
+    try {
+      osc.disconnect();
+    } catch {
+      // ignore
+    }
+  }
+  activeOscillators.clear();
+  if (audioCtx && audioCtx.state !== "closed" && typeof audioCtx.suspend === "function") {
+    try {
+      Promise.resolve(audioCtx.suspend()).catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof window !== "undefined" && "vibrate" in navigator) {
+    try {
+      navigator.vibrate(0);
+    } catch {
+      // ignore
+    }
   }
 }

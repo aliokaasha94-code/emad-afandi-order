@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { playPagerChime, startChimeLoop, stopChimeLoop, unlockAudio, vibrate } from "@/lib/sound";
+import { playPagerChime, stopChimeLoop, unlockAudio, vibrate } from "@/lib/sound";
 import { useDocumentLocale } from "@/lib/useDocumentLocale";
 import { AppDialog, Dialog } from "@/components/AppDialog";
 
@@ -27,6 +27,8 @@ export default function TrackClient({ token }: { token: string }) {
   const [customerName, setCustomerName] = useState("");
   const [onWaySent, setOnWaySent] = useState(false);
   const [soundTested, setSoundTested] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const isMutedRef = useRef(false);
   const wasReady = useRef(false);
   const hasHydratedNameRef = useRef(false);
   const inFlightRef = useRef(false);
@@ -55,15 +57,20 @@ export default function TrackClient({ token }: { token: string }) {
           setOnWaySent(true);
         }
 
-        // Trigger alarm when state transitions to READY
+        // Trigger single alert (< 3s) when state transitions to READY
         if (data.status === "ready" && !wasReady.current) {
           wasReady.current = true;
-          startChimeLoop(3000);
+          if (!isMutedRef.current) {
+            playPagerChime();
+            vibrate();
+          }
           document.title = `🔔 طلبك جاهز #${data.order_number} - عماد أفندي`;
         }
         if (data.status !== "ready") {
-          wasReady.current = false;
-          stopChimeLoop();
+          if (wasReady.current) {
+            wasReady.current = false;
+            stopChimeLoop();
+          }
         }
       } else {
         setSnap(data);
@@ -142,6 +149,21 @@ export default function TrackClient({ token }: { token: string }) {
     playPagerChime();
     vibrate([300, 150, 300]);
     setSoundTested(true);
+  };
+
+  // Toggle ready-view audio mute / manual replay without notifying staff
+  const handleToggleMute = () => {
+    if (!isMutedRef.current) {
+      isMutedRef.current = true;
+      setIsMuted(true);
+      stopChimeLoop();
+      return;
+    }
+    isMutedRef.current = false;
+    setIsMuted(false);
+    unlockAudio();
+    playPagerChime();
+    vibrate([300, 150, 300]);
   };
 
   // "أنا جاي" action
@@ -246,15 +268,31 @@ export default function TrackClient({ token }: { token: string }) {
     return (
       <main className="relative flex min-h-screen flex-col items-center justify-between bg-[#B5FF14] px-5 py-8 text-[#121517] select-none transition-colors duration-500">
         {/* Top Header */}
-        <header className="flex w-full max-w-sm items-center justify-between">
-          <button
-            onClick={() => setLang(lang === "ar" ? "en" : "ar")}
-            lang={lang === "ar" ? "en" : "ar"}
-            className="rounded-full bg-black/10 px-3 py-1.5 text-xs font-bold backdrop-blur-sm"
-          >
-            {lang === "ar" ? "English 文A" : "عربي"}
-          </button>
-          <div className="flex items-center gap-2">
+        <header className="flex w-full max-w-sm items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLang(lang === "ar" ? "en" : "ar")}
+              lang={lang === "ar" ? "en" : "ar"}
+              className="rounded-full bg-black/10 px-3 py-1.5 text-xs font-bold backdrop-blur-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#121517]"
+            >
+              {lang === "ar" ? "English 文A" : "عربي"}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-pressed={isMuted}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#121517] ${
+                isMuted
+                  ? "bg-[#121517] text-[#B5FF14]"
+                  : "bg-black/10 text-[#121517] backdrop-blur-sm hover:bg-black/15"
+              }`}
+            >
+              <span aria-hidden="true">{isMuted ? "🔇" : "🔊"}</span>
+              <span>{lang === "ar" ? "كتم الصوت" : "Mute sound"}</span>
+            </button>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             <span lang="ar" className="font-cairo text-base font-extrabold text-[#121517]">عماد أفندي</span>
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-black/10 text-lg">
               ☕
