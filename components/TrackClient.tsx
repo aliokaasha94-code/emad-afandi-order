@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { playPagerChime, startChimeLoop, stopChimeLoop, unlockAudio, vibrate } from "@/lib/sound";
+import { useDocumentLocale } from "@/lib/useDocumentLocale";
 import { AppDialog, Dialog } from "@/components/AppDialog";
 
 type Status = "received" | "preparing" | "ready" | "picked_up" | "cancelled";
@@ -21,6 +22,7 @@ interface Snapshot {
 export default function TrackClient({ token }: { token: string }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [lang, setLang] = useState<"ar" | "en">("ar");
+  useDocumentLocale(lang);
   const [showHow, setShowHow] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [onWaySent, setOnWaySent] = useState(false);
@@ -247,12 +249,13 @@ export default function TrackClient({ token }: { token: string }) {
         <header className="flex w-full max-w-sm items-center justify-between">
           <button
             onClick={() => setLang(lang === "ar" ? "en" : "ar")}
+            lang={lang === "ar" ? "en" : "ar"}
             className="rounded-full bg-black/10 px-3 py-1.5 text-xs font-bold backdrop-blur-sm"
           >
             {lang === "ar" ? "English 文A" : "عربي"}
           </button>
           <div className="flex items-center gap-2">
-            <span className="font-cairo text-base font-extrabold text-[#121517]">عماد أفندي</span>
+            <span lang="ar" className="font-cairo text-base font-extrabold text-[#121517]">عماد أفندي</span>
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-black/10 text-lg">
               ☕
             </div>
@@ -327,7 +330,7 @@ export default function TrackClient({ token }: { token: string }) {
   // -------------------------------------------------------------
   if (isDone) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-[#F9F8F3] px-6 text-center">
+      <main lang="ar" dir="rtl" className="flex min-h-screen flex-col items-center justify-center bg-[#F9F8F3] px-6 text-center">
         <div className="w-full max-w-sm rounded-[32px] bg-white p-8 shadow-lg border border-[#E9E7DF]">
           <div className="text-3xl text-amber-400">★★★★★</div>
           <h2 className="mt-4 font-cairo text-2xl font-black text-[#14171A]">
@@ -359,13 +362,14 @@ export default function TrackClient({ token }: { token: string }) {
       <header className="flex w-full max-w-sm items-center justify-between">
         <button
           onClick={() => setLang(lang === "ar" ? "en" : "ar")}
+          lang={lang === "ar" ? "en" : "ar"}
           className="rounded-full border border-[#E9E7DF] bg-white px-3 py-1.5 text-xs font-bold text-[#14171A] shadow-sm"
         >
           {lang === "ar" ? "English 文A" : "عربي"}
         </button>
 
         <div className="flex items-center gap-2">
-          <span className="font-cairo text-base font-extrabold text-[#14171A]">عماد أفندي</span>
+          <span lang="ar" className="font-cairo text-base font-extrabold text-[#14171A]">عماد أفندي</span>
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E5A823]/20 text-[#A67512] font-bold">
             ☕
           </div>
@@ -454,7 +458,7 @@ export default function TrackClient({ token }: { token: string }) {
             {/* Smart Banner inside card */}
             <div className="mt-6 flex items-center justify-center gap-2 rounded-2xl bg-[#F4F3EE] p-4 text-center">
               <span className="text-lg">🕒</span>
-              <div className="text-right">
+              <div className="text-start">
                 <p className="font-cairo text-sm font-extrabold text-[#14171A]">
                   {lang === "ar" ? "رح نرنّلك أول ما يجهز" : "We will ring you once ready"}
                 </p>
@@ -490,7 +494,7 @@ export default function TrackClient({ token }: { token: string }) {
             onClick={handleTestSound}
             className="rounded-xl border border-[#E9E7DF] bg-[#F9F8F3] px-3 py-2 text-xs font-bold text-[#14171A] hover:bg-black/5 active:scale-95"
           >
-            {soundTested ? "✓ تمام الصوت" : (lang === "ar" ? "🔊 جرّب الصوت" : "🔊 Test")}
+            {soundTested ? (lang === "ar" ? "✓ تمام الصوت" : "✓ Sound OK") : (lang === "ar" ? "🔊 جرّب الصوت" : "🔊 Test")}
           </button>
         </section>
 
@@ -502,6 +506,7 @@ export default function TrackClient({ token }: { token: string }) {
           <input
             id="track-customer-name"
             type="text"
+            autoComplete="name"
             value={customerName}
             onChange={(e) => handleSaveName(e.target.value)}
             onBlur={flushSaveName}

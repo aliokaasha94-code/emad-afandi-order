@@ -22,31 +22,19 @@
   silenceAudio.preload = "auto";
   silenceAudio.loop = true;
 
-  // النغمات الخماسية الفاخرة للقهوة: E5 ثم B5 مع نغمة كريستالية
+  // رنة ناعمة وفخمة (E5 -> G#5 -> B5): الأولوية لملف الجرس الكريستالي مع بديل Web Audio نقي
   const TONE_1 = 659.25; // E5
-  const TONE_2 = 987.77; // B5
-  const TONE_HIGH = 1318.5; // E6 (Sparkle)
+  const TONE_2 = 830.61; // G#5
+  const TONE_3 = 987.77; // B5
 
   function audio() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       ctx = new AC();
-
-      // ضاغط ديناميكي لرفع الصوت لأقصى درجة ممكنة دون تشويش
-      compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.setValueAtTime(-14, ctx.currentTime);
-      compressor.knee.setValueAtTime(8, ctx.currentTime);
-      compressor.ratio.setValueAtTime(8, ctx.currentTime);
-      compressor.attack.setValueAtTime(0.002, ctx.currentTime);
-      compressor.release.setValueAtTime(0.2, ctx.currentTime);
-
-      // مضاعف الصوت العام
       masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(1.6, ctx.currentTime);
-
-      masterGain.connect(compressor);
-      compressor.connect(ctx.destination);
+      masterGain.gain.setValueAtTime(0.85, ctx.currentTime);
+      masterGain.connect(ctx.destination);
     }
     if (ctx.state === "suspended") {
       ctx.resume().catch(() => {});
@@ -54,7 +42,6 @@
     return ctx;
   }
 
-  // توليد نغمة واحدة متعددة الطبقات وبصوت عالي ومسموع
   function tone(freq, startAt, duration, vol) {
     const c = audio();
     if (!c || !masterGain) return;
@@ -62,75 +49,67 @@
     const gain = c.createGain();
     gain.connect(masterGain);
 
-    const peak = vol || 1.0;
+    const peak = vol || 0.7;
     gain.gain.setValueAtTime(0.0001, startAt);
-    gain.gain.exponentialRampToValueAtTime(peak, startAt + 0.025);
+    gain.gain.linearRampToValueAtTime(peak, startAt + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
 
-    // طبقة أساسية (Sine) + طبقة جسد دافئة (Triangle)
-    [
-      { type: "sine", detune: 0, mult: 1.0 },
-      { type: "triangle", detune: 3, mult: 0.5 },
-      { type: "sine", detune: -3, mult: 0.3 }
-    ].forEach((layer) => {
-      const osc = c.createOscillator();
-      osc.type = layer.type;
-      osc.frequency.setValueAtTime(freq, startAt);
-      osc.detune.setValueAtTime(layer.detune, startAt);
+    const osc = c.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, startAt);
 
-      const subGain = c.createGain();
-      subGain.gain.setValueAtTime(layer.mult, startAt);
+    const over = c.createOscillator();
+    over.type = "sine";
+    over.frequency.setValueAtTime(freq * 2, startAt);
+    const overGain = c.createGain();
+    overGain.gain.setValueAtTime(0.22, startAt);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration * 0.45);
 
-      osc.connect(subGain);
-      subGain.connect(gain);
+    osc.connect(gain);
+    over.connect(overGain);
+    overGain.connect(gain);
 
-      osc.start(startAt);
-      osc.stop(startAt + duration + 0.1);
-    });
+    osc.start(startAt);
+    over.start(startAt);
+    osc.stop(startAt + duration + 0.04);
+    over.stop(startAt + duration * 0.5 + 0.04);
   }
 
-  // الرنة الفندقية العالية: دينج - دونج مع رنين واهتزاز
+  function playWebAudioBell() {
+    const c = audio();
+    if (!c) return;
+    const schedule = () => {
+      try {
+        const t = c.currentTime + 0.02;
+        tone(TONE_1, t, 0.7, 0.65);
+        tone(TONE_2, t + 0.16, 0.8, 0.72);
+        tone(TONE_3, t + 0.33, 1.3, 0.85);
+      } catch (e) {}
+    };
+    if (c.state === "suspended") c.resume().then(schedule).catch(schedule);
+    else schedule();
+  }
+
   function playPagerChime() {
-    // تشغيل الاهتزاز بقوة على الموبايل
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       try {
-        navigator.vibrate([500, 150, 500, 150, 800]);
+        navigator.vibrate([700, 120, 700, 120, 1000]);
       } catch (e) {}
     }
 
-    // 1. تشغيل عبر Web Audio API
-    const c = audio();
-    if (c) {
-      const scheduleTones = () => {
-        try {
-          const t = c.currentTime + 0.02;
-          tone(TONE_1, t, 1.8, 1.4);
-          tone(TONE_HIGH, t + 0.02, 1.0, 0.4);
-          tone(TONE_2, t + 0.36, 2.4, 1.6);
-        } catch (e) {
-          console.warn("Tone schedule error:", e);
-        }
-      };
-
-      if (c.state === "suspended") {
-        c.resume().then(scheduleTones).catch(scheduleTones);
-      } else {
-        scheduleTones();
-      }
-    }
-
-    // 2. تشغيل متزامن أو احتياطي عبر ملف Audio المباشر لضمان الصوت في كل الظروف
     if (chimeAudio) {
       try {
         chimeAudio.currentTime = 0;
         chimeAudio.volume = 1.0;
         const p = chimeAudio.play();
         if (p !== undefined) {
-          p.catch(() => {});
+          p.catch(() => playWebAudioBell());
         }
+        return true;
       } catch (e) {}
     }
 
+    playWebAudioBell();
     return true;
   }
 

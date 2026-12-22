@@ -199,26 +199,9 @@
     render(local.status || "preparing", local);
 
     try {
-      sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
-      sb.from(CFG.TABLE).select("*").eq("order_number", order).maybeSingle().then(({ data }) => {
-        if (data && data.status) {
-          lastUpdatedAt = data.updated_at;
-          render(data.status, data);
-        }
-      });
-      sb.channel(CFG.CHANNEL)
-        .on("postgres_changes", { event: "*", schema: "public", table: CFG.TABLE }, (payload) => {
-          const row = payload.new || {};
-          if (String(row.order_number) === String(order) && row.status) {
-            lastUpdatedAt = row.updated_at;
-            render(row.status, row);
-          }
-        })
-        .subscribe();
-
-      // فحص دوري كل 1.2 ثانية كخط دفاع فوري وسريع لو انقطع الـ WebSocket في خلفية الموبايل
-      setInterval(() => {
-        if (!sb) return;
+      let realtimeSubscribed = false;
+      const syncOrderOnce = () => {
+        if (!sb || currentStatus === "done" || currentStatus === "picked_up") return;
         sb.from(CFG.TABLE).select("*").eq("order_number", order).maybeSingle().then(({ data }) => {
           if (data && data.status) {
             const isNewStatus = data.status !== currentStatus;
@@ -229,7 +212,35 @@
             }
           }
         });
-      }, 1200);
+      };
+
+      sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+      syncOrderOnce();
+      sb.channel(CFG.CHANNEL)
+        .on("postgres_changes", { event: "*", schema: "public", table: CFG.TABLE }, (payload) => {
+          const row = payload.new || {};
+          if (String(row.order_number) === String(order) && row.status) {
+            lastUpdatedAt = row.updated_at;
+            render(row.status, row);
+          }
+        })
+        .subscribe((status) => {
+          realtimeSubscribed = status === "SUBSCRIBED";
+        });
+
+      // فحص احتياطي خفيف كل 10 ثواني مع Realtime (أو 3 ثواني لو الـ WebSocket لسه متصلش) ويتوقف في الخلفية أو بعد التسليم
+      let lastPollAt = Date.now();
+      setInterval(() => {
+        if (document.hidden || currentStatus === "done" || currentStatus === "picked_up") return;
+        const interval = realtimeSubscribed ? 10000 : 3000;
+        if (Date.now() - lastPollAt < interval) return;
+        lastPollAt = Date.now();
+        syncOrderOnce();
+      }, 1500);
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") syncOrderOnce();
+      });
     } catch (e) {
       console.warn("Supabase init error, falling back to local:", e);
       initLocal(order);
@@ -399,6 +410,14 @@
         await sb.from(CFG.TABLE).update({ name: val, updated_at: new Date().toISOString() }).eq("order_number", orderNo);
       } catch (e) {}
     }
+    if (CFG.STATS_API_URL) {
+      fetch(CFG.STATS_API_URL + "/log/name", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ order_number: orderNo, customer_name: val }),
+        keepalive: true
+      }).catch(() => {});
+    }
 
     const s = readStore();
     if (s[orderNo]) {
@@ -541,13 +560,105 @@
 
   if (nameInput) {
     nameInput.addEventListener("change", () => saveCustomerName(nameInput.value));
+    nameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.keyCode === 13) {
+        e.preventDefault();
+        saveCustomerName(nameInput.value);
+        nameInput.blur();
+      }
+    });
+  }
+
+  function normalizeDigits(str) {
+    const ar = "٠١٢٣٤٥٦٧٨٩";
+    return String(str || "")
+      .replace(/[٠-٩]/g, (d) => ar.indexOf(d))
+      .replace(/\D/g, "")
+      .trim();
+  }
+
+  async function submitReceiptOrder() {
+    const inp = $("orderInput");
+    const btn = $("goBtn");
+    const v = normalizeDigits(inp ? inp.value : "");
+    if (!v) {
+      if (inp) inp.focus();
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "جاري تسجيل طلب #" + v + "...";
+    }
+
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    let shouldCreate = true;
+
+    if (useSupabase()) {
+      try {
+        const client = sb || window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+        const { data: existing } = await client
+          .from(CFG.TABLE)
+          .select("status")
+          .eq("order_number", v)
+          .maybeSingle();
+
+        if (existing && existing.status && existing.status !== "done") {
+          shouldCreate = false;
+        }
+
+        if (shouldCreate) {
+          await client.from(CFG.TABLE).upsert(
+            {
+              order_number: v,
+              status: "preparing",
+              on_way: false,
+              name: "",
+              phone: "",
+              items: "",
+              created_at: nowIso,
+              updated_at: nowIso
+            },
+            { onConflict: "order_number" }
+          );
+        }
+      } catch (e) {}
+    }
+
+    if (shouldCreate && CFG.STATS_API_URL) {
+      try {
+        await Promise.race([
+          fetch(CFG.STATS_API_URL + "/log/create", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ order_number: v, created_at: nowIso }),
+            keepalive: true
+          }),
+          new Promise((r) => setTimeout(r, 1500))
+        ]);
+      } catch (e) {}
+    }
+
+    if (shouldCreate) {
+      const s = readStore();
+      s[v] = { status: "preparing", on_way: false, name: "", createdAt: nowMs, updatedAt: nowMs };
+      writeStore(s);
+      bcPost({ order: v, status: "preparing", ts: nowMs });
+    }
+
+    location.search = "?order=" + encodeURIComponent(v);
   }
 
   if ($("goBtn")) {
-    $("goBtn").addEventListener("click", () => {
-      const v = $("orderInput").value.trim();
-      if (!v) return;
-      location.search = "?order=" + encodeURIComponent(v);
+    $("goBtn").addEventListener("click", submitReceiptOrder);
+  }
+  if ($("orderInput")) {
+    $("orderInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.keyCode === 13) {
+        e.preventDefault();
+        submitReceiptOrder();
+      }
     });
   }
 
